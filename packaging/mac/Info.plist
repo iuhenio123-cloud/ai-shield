@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key><string>Щит ИИ</string>
+	<key>CFBundleDisplayName</key><string>Щит ИИ</string>
+	<key>CFBundleIdentifier</key><string>ru.burosvlv.aishield</string>
+	<key>CFBundleExecutable</key><string>AIShield</string>
+	<key>CFBundleIconFile</key><string>AppIcon</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>__VERSION__</string>
+	<key>CFBundleVersion</key><string>__VERSION__</string>
+	<key>CFBundleDevelopmentRegion</key><string>ru</string>
+	<key>LSMinimumSystemVersion</key><string>__MINOS__</string>
+	<key>LSUIElement</key><true/>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSHumanReadableCopyright</key><string>Бюро SVLV</string>
+</dict>
+</plist>

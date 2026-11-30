@@ -1,0 +1,9 @@
+# сборка (./build.sh) — готовые архивы выкладываются в GitHub Releases, а не в репозиторий
+/dist/
+/build/
+cmd/*/rsrc_windows_*.syso
+.DS_Store
+
+# внутренние заметки (не для репозитория)
+/post.md
+/SIGNING.md
