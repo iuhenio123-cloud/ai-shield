@@ -8,8 +8,8 @@ Grok, Cursor), когда VPN выключен, упал или выходит �
 
 Готовые сборки — в [Releases](../../releases/latest):
 
-- **Mac** (Apple Silicon и Intel, macOS 12+) — `Щит-ИИ-для-Mac.zip`
-- **Windows 10/11** — `Щит-ИИ-для-Windows.zip` (для ARM-ноутбуков — `…-ARM.zip`)
+- **Mac** (Apple Silicon и Intel, macOS 12+) — `AI-Shield-Mac.zip`
+- **Windows 10/11** — `AI-Shield-Windows.zip` (для ARM-ноутбуков — `AI-Shield-Windows-ARM.zip`)
 
 Распакуйте, откройте «Щит ИИ» и нажмите «Установить». Подробно — в «Прочитай меня» внутри архива.
 Сборки без платной подписи: при первом запуске Mac и Windows предупредят, обход описан там же.
@@ -112,7 +112,7 @@ macOS 13, а нам нужна и Monterey (12).
 go test ./internal/...
 ```
 
-Итог — в `dist/`: `Щит-ИИ-для-Mac.zip`, `Щит-ИИ-для-Windows.zip`, `Щит-ИИ-для-Windows-ARM.zip`.
+Итог — в `dist/`: `AI-Shield-Mac.zip`, `AI-Shield-Windows.zip`, `AI-Shield-Windows-ARM.zip`.
 Сборка Mac идёт во временной папке вне `~/Documents`: iCloud вешает на папки атрибуты, и codesign
 отказывается подписывать.
 

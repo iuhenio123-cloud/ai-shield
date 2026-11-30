@@ -37,11 +37,11 @@ if [[ $what == all || $what == mac ]]; then
   codesign --force --deep --sign - "$APP"
   codesign --verify --strict "$APP"
   cp "internal/docs/readme_mac.txt" "$STAGE/Прочитай меня.txt"
-  rm -f "dist/Щит-ИИ-для-Mac.zip"
+  rm -f "dist/AI-Shield-Mac.zip"
   ( cd "$STAGE" && zip -qry -X out.zip "Щит ИИ.app" "Прочитай меня.txt" )
-  mv "$STAGE/out.zip" "dist/Щит-ИИ-для-Mac.zip"
+  mv "$STAGE/out.zip" "dist/AI-Shield-Mac.zip"
   mkdir -p dist/mac && ditto "$APP" "dist/mac/Щит ИИ.app" && rm -rf "$STAGE"
-  echo "Mac: dist/Щит-ИИ-для-Mac.zip"
+  echo "Mac: dist/AI-Shield-Mac.zip"
 fi
 
 if [[ $what == all || $what == windows ]]; then
@@ -62,7 +62,7 @@ if [[ $what == all || $what == windows ]]; then
   # zip с флагом UTF-8 (иначе Проводник покажет кракозябры вместо кириллицы)
   python3 - <<'PY'
 import zipfile, os
-for arch, name in (("amd64", "Щит-ИИ-для-Windows.zip"), ("arm64", "Щит-ИИ-для-Windows-ARM.zip")):
+for arch, name in (("amd64", "AI-Shield-Windows.zip"), ("arm64", "AI-Shield-Windows-ARM.zip")):
     root = f"dist/windows/{arch}"
     with zipfile.ZipFile(f"dist/{name}", "w", zipfile.ZIP_DEFLATED) as z:
         for d, _, fs in os.walk(root):
@@ -70,5 +70,5 @@ for arch, name in (("amd64", "Щит-ИИ-для-Windows.zip"), ("arm64", "Щи�
                 p = os.path.join(d, f)
                 z.write(p, os.path.relpath(p, root))
 PY
-  echo "Windows: dist/Щит-ИИ-для-Windows.zip (x64), dist/Щит-ИИ-для-Windows-ARM.zip"
+  echo "Windows: dist/AI-Shield-Windows.zip (x64), dist/AI-Shield-Windows-ARM.zip"
 fi
