@@ -46,10 +46,13 @@ fi
 
 if [[ $what == all || $what == windows ]]; then
   rm -rf dist/windows && mkdir -p dist/windows
-  build/tools/rsrc -manifest packaging/windows/AIShield.manifest -ico build/app.ico -arch amd64 -o cmd/aishield/rsrc_windows_amd64.syso
-  build/tools/rsrc -manifest packaging/windows/AIShield.manifest -ico build/app.ico -arch arm64 -o cmd/aishield/rsrc_windows_arm64.syso
-  build/tools/rsrc -manifest packaging/windows/AIShield.manifest -ico build/app.ico -arch amd64 -o cmd/aishield-daemon/rsrc_windows_amd64.syso
-  build/tools/rsrc -manifest packaging/windows/AIShield.manifest -ico build/app.ico -arch arm64 -o cmd/aishield-daemon/rsrc_windows_arm64.syso
+  # rsrc (иконка и манифест в .exe) — вне ~/Documents: iCloud выгружает файлы оттуда, и запуск падает
+  RSRC="$(go env GOPATH)/bin/rsrc"
+  [ -x "$RSRC" ] || go install github.com/akavel/rsrc@v0.10.2
+  "$RSRC" -manifest packaging/windows/AIShield.manifest -ico build/app.ico -arch amd64 -o cmd/aishield/rsrc_windows_amd64.syso
+  "$RSRC" -manifest packaging/windows/AIShield.manifest -ico build/app.ico -arch arm64 -o cmd/aishield/rsrc_windows_arm64.syso
+  "$RSRC" -manifest packaging/windows/AIShield.manifest -ico build/app.ico -arch amd64 -o cmd/aishield-daemon/rsrc_windows_amd64.syso
+  "$RSRC" -manifest packaging/windows/AIShield.manifest -ico build/app.ico -arch arm64 -o cmd/aishield-daemon/rsrc_windows_arm64.syso
   for arch in amd64 arm64; do
     out="dist/windows/$arch/Щит ИИ"
     mkdir -p "$out"

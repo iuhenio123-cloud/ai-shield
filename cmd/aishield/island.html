@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Щит ИИ</title>
+<style>
+/* Островок «Щита ИИ». Окно прозрачное 420×700 и стоит под значком щита в строке меню.
+   Окошко «вытекает» из значка: тянется каплей и раздувается (только transform/opacity — это
+   считает видеокарта, без фильтров), с «ножкой» к значку. Сворачивается обратно так же. */
+@property --st{syntax:'<color>';inherits:true;initial-value:#22c06a}
+:root{--st:#22c06a;--ink:#f5f5f7;--mute:#8e8e93;--card:rgba(255,255,255,.075);--line:rgba(255,255,255,.08);--bg:#0e0e10;--green:#22c06a;--amber:#f2a516;--red:#ff4b4f;--grey:#8e9196;--spring:cubic-bezier(.3,1.32,.45,1)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:transparent;overflow:hidden}
+body{color:var(--ink);font:14px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none;cursor:default}
+button{font:inherit;color:inherit;cursor:default}
+body.collapsed *{animation-play-state:paused!important}
+#neck{position:absolute;width:44px;transform-origin:50% 0;transform:scaleY(0);pointer-events:none}
+#neck path{fill:var(--bg)}
+#wrap{position:absolute;background:var(--bg);border-radius:var(--r,28px);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.13),inset 0 1px 0 rgba(255,255,255,.07),0 24px 60px -18px rgba(0,0,0,.7),0 4px 14px rgba(0,0,0,.25);overflow:hidden;will-change:transform;transition:height .38s var(--spring)}
+body.collapsed #wrap,body.collapsed #neck{visibility:hidden}
+.layer{position:absolute;left:0;right:0;top:0;opacity:0;transition:opacity .12s;pointer-events:none}
+.al-on #al,.ex-on #ex{opacity:1;transition:opacity .28s .2s;pointer-events:auto}
+/* уведомление */
+#al{display:flex;align-items:center;gap:12px;padding:12px 16px}
+#al svg{flex:none;width:34px;height:37px}
+#al b{display:block;font-size:14.5px;font-weight:600;color:color-mix(in oklab,var(--st) 55%,#fff)}
+#al span{display:block;font-size:12.5px;color:var(--mute)}
+/* окошко */
+#ex{padding:12px}
+.pages{position:relative}
+.page{transition:transform .38s var(--spring),opacity .22s}
+.sub{position:absolute;inset:0 0 auto 0;transform:translateX(105%);opacity:0}
+.in .main{transform:translateX(-30%);opacity:0;pointer-events:none}
+.sub.act{transform:none;opacity:1}
+.hero{position:relative;display:block;width:100%;border:0;border-radius:20px;background:radial-gradient(120% 90% at 50% 0%,color-mix(in oklab,var(--st) 16%,transparent),transparent 60%),var(--card);padding:12px 14px 13px;text-align:center;overflow:hidden;transition:background .5s}
+.stage{position:relative;width:112px;height:112px;margin:0 auto 4px;transition:transform .3s var(--spring)}
+.hero:active .stage{transform:scale(.92)}
+.glow{position:absolute;inset:-6px;border-radius:50%;background:radial-gradient(circle,color-mix(in oklab,var(--st) 42%,transparent) 0%,transparent 66%);transition:background .5s}
+.ring{position:absolute;inset:14px;border-radius:50%;border:2.5px solid var(--st);opacity:0}
+.drop{position:absolute;left:50%;top:50%;width:9px;height:11px;margin:-5px;border-radius:50%/60% 60% 40% 40%;background:var(--st);opacity:0}
+.masc{position:absolute;inset:8px;width:96px;height:96px;overflow:visible}
+.face{opacity:0;transition:opacity .25s}
+.trk{transform:translate(var(--px,0px),var(--py,0px));transition:transform .16s ease-out}
+body[data-s=open]:not(.joy) .f-open,body.joy[data-s=open] .f-joy,body[data-s=checking] .f-check,body[data-s=closed] .f-closed,body[data-s=paused] .f-sleep,body[data-s=off] .f-sleep{opacity:1}
+.eye{transform-box:fill-box;transform-origin:center;animation:blink 5.5s infinite}
+@keyframes blink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.08)}}
+.pup{animation:look 1.1s ease-in-out infinite alternate}
+@keyframes look{from{transform:translateX(-3px)}to{transform:translateX(3px)}}
+.zz{opacity:0;animation:zz 2.4s ease-in-out infinite}
+body[data-s=paused] .zz{opacity:1}
+@keyframes zz{50%{transform:translate(4px,-6px)}}
+.splash .glow{animation:pop .7s var(--spring)}
+@keyframes pop{0%{transform:scale(.5)}55%{transform:scale(1.25)}100%{transform:scale(1)}}
+.splash .ring{animation:ring .7s ease-out}
+@keyframes ring{0%{transform:scale(.7);opacity:.8}100%{transform:scale(1.8);opacity:0}}
+.splash .masc{animation:squish .6s var(--spring)}
+@keyframes squish{0%{transform:scale(1.12,.86)}45%{transform:scale(.95,1.06)}100%{transform:none}}
+.splash .drop{animation:drop .8s cubic-bezier(.2,.7,.4,1)}
+@keyframes drop{0%{opacity:1;transform:translate(0,0) scale(.6)}50%{opacity:1;transform:translate(var(--dx),-46px) scale(1)}100%{opacity:0;transform:translate(calc(var(--dx)*1.4),10px) scale(.4)}}
+.hero h2{margin:0;font-size:17px;line-height:1.25;letter-spacing:-.01em;color:color-mix(in oklab,var(--st) 55%,#fff);transition:color .4s}
+.hero p{margin:3px 0 0;font-size:12.5px;color:var(--mute)}
+.chip{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:3px 10px;border-radius:99px;background:color-mix(in oklab,var(--st) 20%,transparent);font-size:12px;font-weight:600;color:color-mix(in oklab,var(--st) 50%,#fff)}
+.chip i{width:7px;height:7px;border-radius:50%;background:var(--st);box-shadow:0 0 8px var(--st)}
+.tap{display:block;margin-top:7px;font-size:11.5px;color:rgba(255,255,255,.38)}
+body[data-s=off] .tap{display:none}
+.hint{display:none;margin-top:8px;padding:10px 12px;border-radius:14px;background:color-mix(in oklab,var(--amber) 18%,#111);font-size:12.5px;color:#f3e3c4}
+.hint b{display:block;margin-bottom:2px;color:#ffd27a}
+body.proxy .hint{display:block}
+.install{display:none;margin-top:8px;width:100%;border:0;border-radius:12px;padding:10px;background:var(--green);color:#fff;font-weight:600}
+body.noinst .install{display:block}
+body[data-s=off] .ctl{display:none}
+.cap{margin:12px 6px 6px;font-size:12px;font-weight:600;color:var(--mute)}
+.grp{border-radius:14px;background:var(--card);overflow:hidden}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:40px;padding:8px 12px;border:0;background:transparent;text-align:left;font-size:13.5px;transition:background .2s}
+.row+.row{border-top:1px solid var(--line)}
+.row.btn:hover{background:rgba(255,255,255,.04)}
+.val{color:var(--mute);font-size:13px;white-space:nowrap}
+.seg{display:flex;gap:3px;padding:3px;background:rgba(255,255,255,.07);border-radius:10px}
+.seg button{border:0;background:transparent;border-radius:7px;padding:5px 9px;font-size:12.5px;font-weight:500;white-space:nowrap;transition:background .2s,transform .2s var(--spring)}
+.seg button:hover{background:rgba(255,255,255,.1)}
+.seg button:active,.rb:active,.wake:active,.row.btn:active{transform:scale(.96)}
+.wake{width:100%;border:0;border-radius:12px;padding:10px;background:var(--green);color:#fff;font-weight:600;transition:transform .2s var(--spring)}
+#wakeRow{display:none!important}
+body[data-s=paused] #wakeRow{display:block!important}
+body[data-s=paused] .pauserow{display:none}
+.sw{position:relative;width:42px;height:25px;border-radius:99px;background:rgba(255,255,255,.18);border:0;padding:0;flex:none;transition:background .3s}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:21px;height:21px;border-radius:99px;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.3);transition:left .35s var(--spring),width .2s}
+.sw:active::after{width:28px}
+.sw.on{background:var(--green)}
+.sw.on::after{left:19px}
+.sw.on:active::after{left:12px}
+.foot{display:flex;align-items:center;justify-content:space-between;margin-top:12px;padding:0 4px}
+.foot small{color:var(--mute);font-size:12px}
+.rbs{display:flex;gap:8px}
+.rb{width:34px;height:34px;border-radius:50%;border:0;background:var(--card);display:grid;place-items:center;transition:background .2s,transform .2s var(--spring)}
+.rb:hover{background:rgba(255,255,255,.14)}
+.rb svg{width:17px;height:17px}
+.top{display:flex;align-items:center;gap:6px;margin:0 0 10px}
+.back{border:0;background:transparent;color:var(--green);font-weight:600;font-size:14px;padding:6px 4px}
+.top b{font-size:15px}
+.log{list-style:none;margin:0;padding:0;max-height:360px;overflow:auto}
+.log li{display:grid;grid-template-columns:10px 82px minmax(0,1fr);gap:8px;align-items:baseline;padding:8px 10px;font-size:13px}
+.log li+li{border-top:1px solid var(--line)}
+.log i{width:8px;height:8px;border-radius:50%}
+.log time{color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.opt{display:flex;gap:10px;align-items:center;justify-content:flex-start}
+.opt input{accent-color:var(--green);width:17px;height:17px;margin:0}
+.note{margin:10px 6px 0;font-size:12.5px;color:var(--mute)}
+.help p{margin:0 0 9px;font-size:13px}
+.lnk{border:0;background:transparent;padding:0;color:var(--green);font-weight:600}
+.danger{color:var(--red)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-s="off" class="collapsed">
+<svg id="neck" viewBox="0 0 44 20" preserveAspectRatio="none" aria-hidden="true"><path d="M0 20C14 20 16 0 22 0C28 0 30 20 44 20Z"/></svg>
+<div id="wrap">
+ <div class="layer" id="al">
+  <svg viewBox="0 0 120 132" aria-hidden="true"><path fill="var(--st)" d="M60 4C72 11 90 15 108 15C109 60 99 100 60 128C21 100 11 60 12 15C30 15 48 11 60 4Z"/><path d="M20 20C38 19 50 14 60 9C70 14 84 18 100 20C99 34 92 44 78 49C55 56 33 47 20 20Z" fill="#fff" opacity=".3"/></svg>
+  <div><b id="alT">Щит ИИ</b><span id="alS"></span></div>
+ </div>
+ <div class="layer" id="ex">
+  <div class="pages" id="pages">
+   <section class="page main" id="pgMain">
+    <button class="hero" id="hero">
+     <div class="stage">
+      <div class="glow"></div><div class="ring"></div>
+      <i class="drop" style="--dx:-32px"></i><i class="drop" style="--dx:4px"></i><i class="drop" style="--dx:34px"></i>
+      <svg class="masc" viewBox="0 0 120 132" aria-hidden="true">
+       <defs>
+        <path id="shp" d="M60 4C72 11 90 15 108 15C109 60 99 100 60 128C21 100 11 60 12 15C30 15 48 11 60 4Z"/>
+        <linearGradient id="gb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:color-mix(in oklab,var(--st) 40%,white)"/><stop offset=".5" style="stop-color:var(--st)"/><stop offset="1" style="stop-color:color-mix(in oklab,var(--st) 62%,black)"/></linearGradient>
+        <radialGradient id="gl" cx=".3" cy=".18" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset=".6" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+        <linearGradient id="ge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#e6ecf0"/></linearGradient>
+       </defs>
+       <ellipse cx="60" cy="129" rx="30" ry="3.5" fill="#000" opacity=".45"/>
+       <use href="#shp" fill="url(#gb)" style="stroke:color-mix(in oklab,var(--st) 50%,black)" stroke-width="1.6"/>
+       <use href="#shp" transform="translate(7.5 8) scale(.875)" fill="none" stroke="#fff" stroke-opacity=".32" stroke-width="1.6"/>
+       <path d="M24 70C30 95 44 110 60 120C76 110 90 95 96 70C86 97 74 108 60 115C46 108 34 97 24 70Z" fill="#000" opacity=".16"/>
+       <path d="M20 20C38 19 50 14 60 9C70 14 84 18 100 20C99 34 92 44 78 49C55 56 33 47 20 20Z" fill="url(#gl)"/>
+       <g class="face f-open"><ellipse class="eye" cx="43" cy="62" rx="8.4" ry="10" fill="url(#ge)"/><ellipse class="eye" cx="77" cy="62" rx="8.4" ry="10" fill="url(#ge)"/><g class="trk" fill="#08311b"><circle cx="43" cy="63" r="4.5"/><circle cx="77" cy="63" r="4.5"/><circle cx="44.6" cy="61.2" r="1.4" fill="#fff"/><circle cx="78.6" cy="61.2" r="1.4" fill="#fff"/></g><path d="M49 83Q60 92 71 83" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/></g>
+       <g class="face f-joy" fill="none" stroke="#fff" stroke-width="5.2" stroke-linecap="round"><path d="M35 64Q43 54 51 64"/><path d="M69 64Q77 54 85 64"/><path d="M48 81Q60 94 72 81"/></g>
+       <g class="face f-check"><ellipse class="eye" cx="43" cy="62" rx="8.4" ry="10" fill="url(#ge)"/><ellipse class="eye" cx="77" cy="62" rx="8.4" ry="10" fill="url(#ge)"/><g class="pup" fill="#3a2a00"><circle cx="43" cy="63" r="4.3"/><circle cx="77" cy="63" r="4.3"/></g><circle cx="60" cy="87" r="4" fill="#fff"/></g>
+       <g class="face f-closed"><ellipse cx="43" cy="64" rx="8" ry="9" fill="url(#ge)"/><ellipse cx="77" cy="64" rx="8" ry="9" fill="url(#ge)"/><g class="trk" fill="#4a0a0b"><circle cx="44" cy="66" r="4"/><circle cx="76" cy="66" r="4"/></g><g stroke="#fff" stroke-width="4.8" stroke-linecap="round"><path d="M33 49 51 55"/><path d="M87 49 69 55"/><path d="M51 89H69"/></g></g>
+       <g class="face f-sleep" fill="none" stroke="#fff" stroke-width="4.8" stroke-linecap="round"><path d="M35 62Q43 69 51 62"/><path d="M69 62Q77 69 85 62"/><path d="M55 87Q60 90 65 87"/></g>
+       <text class="zz" x="90" y="34" fill="#fff" font-size="20" font-weight="700">z</text>
+      </svg>
+     </div>
+     <h2 id="hT">Подключаюсь к службе…</h2>
+     <p id="hS"></p>
+     <span class="chip" id="chip"><i></i><span id="chipT"></span></span>
+     <span class="tap" id="tap"></span>
+    </button>
+    <div class="hint"><b>VPN работает как прокси</b>Браузер ходит через VPN, а Claude Code и другие программы пошли бы напрямую — щит их закрыл. Включи в VPN режим TUN («весь трафик») или <button class="lnk" data-a="proxyhelp">пропиши прокси для терминала</button>.</div>
+    <button class="install" data-a="install">Установить службу щита…</button>
+    <div class="ctl">
+     <div class="cap">Пауза</div>
+     <div class="grp">
+      <div class="row pauserow"><span style="white-space:nowrap">Выключить на</span><div class="seg"><button data-p="15">15 мин</button><button data-p="60">1 час</button><button data-p="0">∞</button></div></div>
+      <div class="row" style="display:block;padding:8px" id="wakeRow"><button class="wake" data-a="resume">Разбудить щит</button></div>
+     </div>
+     <div class="cap">Настройки</div>
+     <div class="grp">
+      <button class="row btn" data-go="pgCountries"><span>Страны</span><span class="val"><span id="cntVal">Россия, Беларусь</span> ›</span></button>
+      <div class="row"><span>Уведомления</span><button class="sw on" id="swN" aria-label="Уведомления"></button></div>
+      <div class="row"><span>Брандмауэр для Claude</span><span class="val" id="fwVal">работает</span></div>
+     </div>
+    </div>
+    <div class="foot">
+     <small id="ver">Щит ИИ</small>
+     <div class="rbs">
+      <button class="rb" data-a="check" title="Проверить выход сейчас"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M16 10a6 6 0 1 1-1.8-4.3"/><path d="M16 4v3.5h-3.5"/></svg></button>
+      <button class="rb" data-go="pgLog" title="Журнал"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5h10M5 10h10M5 15h6"/></svg></button>
+      <button class="rb" data-go="pgHelp" title="Как это работает"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7.5 7.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5v.4"/><circle cx="10" cy="15" r=".6" fill="currentColor"/></svg></button>
+      <button class="rb" data-a="quit" title="Выйти — защита продолжит работать"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 3v7"/><path d="M5.6 6a6 6 0 1 0 8.8 0"/></svg></button>
+     </div>
+    </div>
+   </section>
+
+   <section class="page sub" id="pgLog">
+    <div class="top"><button class="back" data-back>‹ Назад</button><b>Журнал</b></div>
+    <div class="grp"><ul class="log" id="log"><li><i></i><time></time><span>Загружаю…</span></li></ul></div>
+   </section>
+
+   <section class="page sub" id="pgCountries">
+    <div class="top"><button class="back" data-back>‹ Назад</button><b>Страны</b></div>
+    <div class="grp">
+     <label class="row opt"><input type="radio" name="c" value="deny"><span>Закрывать в России и Беларуси</span></label>
+     <label class="row opt"><input type="radio" name="c" value="us"><span>Открывать только из США</span></label>
+     <label class="row opt"><input type="radio" name="c" value="custom"><span id="custT">Свой список…</span></label>
+    </div>
+    <p class="note">Строгий режим пригодится, если Claude или Gemini пишут «недоступно в вашем регионе», хотя VPN включён.</p>
+   </section>
+
+   <section class="page sub help" id="pgHelp">
+    <div class="top"><button class="back" data-back>‹ Назад</button><b>Как это работает</b></div>
+    <div class="grp" style="padding:12px">
+     <p>Щит каждую секунду смотрит на сеть. Сменилась — сначала закрывает нейросети, потом спрашивает у Claude, из какой страны тебя видно, и открывает, если всё ок.</p>
+     <p>VPN упал — Claude, ChatGPT, Gemini и остальные за долю секунды остаются без интернета. Банки и Госуслуги работают как обычно.</p>
+     <p>IP щит прячет, а страну аккаунта и карты сервисы видят и без него.</p>
+     <p style="margin:0"><button class="lnk" data-a="readme">Подробная инструкция</button> · <button class="lnk" data-a="channel">Бюро SVLV в Telegram</button></p>
+    </div>
+    <div class="grp" style="margin-top:10px"><button class="row btn danger" data-a="uninstall"><span>Удалить Щит ИИ…</span></button></div>
+   </section>
+  </div>
+ </div>
+</div>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const post=m=>{try{window.webkit.messageHandlers.shield.postMessage(m)}catch(e){}};
+const COL={open:'#22c06a',checking:'#f2a516',closed:'#ff4b4f',paused:'#8e9196',off:'#8e9196'};
+const NAME={US:'США',DE:'Германию',NL:'Нидерланды',FI:'Финляндию',GB:'Британию',FR:'Францию',RU:'Россию',BY:'Беларусь',KZ:'Казахстан',TR:'Турцию',AE:'ОАЭ',JP:'Японию',SG:'Сингапур',PL:'Польшу',SE:'Швецию',CH:'Швейцарию',CA:'Канаду'};
+const nm=c=>NAME[c]||c;
+const W=420,R=document.documentElement.style,B=document.body;
+const wrap=$('#wrap'),neck=$('#neck'),hero=$('#hero'),pages=$('#pages');
+let A={x:300,y:0,w:30,h:24,mb:24}; // где значок щита (присылает приложение)
+let mode='collapsed',st={mode:'off'},alT=0,lastMode='',seq=0,lastT=0,lastClose=0,anim=null;
+
+function cls(){B.classList.toggle('collapsed',mode==='collapsed');B.classList.toggle('al-on',mode==='alert');B.classList.toggle('ex-on',mode==='expanded')}
+function exH(){const a=$('.page.act')||$('#pgMain');return Math.ceil(a.offsetHeight+24)}
+// Поставить окошко под значок (без анимации) и сказать приложению, где ловить клики.
+function geo(m){
+  const w=m==='alert'?330:372,h=m==='alert'?62:exH(),r=m==='alert'?24:28;
+  const l=Math.round(Math.min(Math.max(A.x+A.w/2-w/2,6),W-w-6)),t=A.mb+8;
+  Object.assign(wrap.style,{left:l+'px',top:t+'px',width:w+'px',height:h+'px'});R.setProperty('--r',r+'px');
+  const cx=A.x+A.w/2;Object.assign(neck.style,{left:(cx-22)+'px',top:(A.mb-3)+'px',height:(t-A.mb+7)+'px'});
+  wrap.style.transformOrigin=(cx-l)+'px '+(A.mb-4-t)+'px';
+  post({a:'rect',x:l,y:t,w:w,h:h,open:m==='expanded'});
+}
+// «Капля»: из точки под значком — узкая высокая капля — с перелётом — окошко.
+const DRIP=[{transform:'scale(.05,.03)',opacity:0},{transform:'scale(.13,.42)',opacity:1,offset:.28},{transform:'scale(1.035,.965)',offset:.66},{transform:'scale(.99,1.012)',offset:.84},{transform:'none',opacity:1}];
+// Закрытие — своя последовательность (смещения обязаны расти, «перевёрнутая» DRIP в WebKit падает).
+const SUCK=[{transform:'none',opacity:1},{transform:'scale(1.02,.98)',offset:.18},{transform:'scale(.13,.42)',opacity:1,offset:.7},{transform:'scale(.05,.03)',opacity:0}];
+function open(m){
+  mode=m;geo(m);cls();if(anim)anim.cancel();
+  anim=wrap.animate(DRIP,{duration:560,easing:'cubic-bezier(.22,.75,.3,1)'});
+  neck.animate([{transform:'scaleY(0)'},{transform:'scaleY(1.2)',offset:.5},{transform:'scaleY(1)'}],{duration:420,delay:60,fill:'forwards',easing:'ease-out'});
+  if(m==='expanded'){splash();joy();setTimeout(mrect,600)}
+}
+function close(){
+  const my=++seq;lastClose=Date.now();mode='closing';post({a:'rect',x:0,y:0,w:0,h:0,open:false});
+  B.classList.remove('al-on','ex-on');
+  const done=()=>{if(seq!==my)return;mode='collapsed';cls();go(null,true);if(anim){anim.cancel();anim=null}};
+  setTimeout(done,520); // страховка: свернуться в любом случае, даже если анимация не отработает
+  try{
+    if(anim)anim.cancel();
+    anim=wrap.animate(SUCK,{duration:340,delay:60,easing:'cubic-bezier(.5,0,.75,.2)',fill:'forwards'});
+    neck.animate([{transform:'scaleY(1)'},{transform:'scaleY(0)'}],{duration:260,fill:'forwards',easing:'ease-in'});
+    anim.onfinish=done;
+  }catch(e){done()}
+}
+function set(m){
+  clearTimeout(alT);
+  if(m==='collapsed'){if(mode!=='collapsed'&&mode!=='closing')close();return}
+  ++seq;
+  if(mode==='collapsed'||mode==='closing'||(mode==='expanded'&&m==='alert'))open(m);
+  else{mode=m;geo(m);cls();if(m==='expanded'){splash();setTimeout(mrect,450)}}
+}
+function relayout(){if(mode==='expanded')geo('expanded')}
+const ro=new ResizeObserver(relayout);ro.observe($('#pgMain'));$$('.sub').forEach(p=>ro.observe(p));
+function go(id,quiet){$$('.sub').forEach(p=>p.classList.toggle('act',p.id===id));pages.classList.toggle('in',!!id);if(id==='pgLog')post({a:'log'});if(!quiet)relayout()}
+function splash(){hero.classList.remove('splash');void hero.offsetWidth;hero.classList.add('splash')}
+function joy(){B.classList.add('joy');setTimeout(()=>B.classList.remove('joy'),900)}
+// Глаза за курсором: место щита кешируем, двигаем зрачки раз в кадр.
+let M=null,tgt=null,raf=0;
+function mrect(){const r=$('.masc').getBoundingClientRect();M=r.width?{x:r.left+r.width/2,y:r.top+r.height*.47}:null}
+function look(x,y){tgt=[x,y];if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(!M||!tgt)return;const dx=tgt[0]-M.x,dy=tgt[1]-M.y,d=Math.hypot(dx,dy)||1,k=Math.min(1,d/90);R.setProperty('--px',(dx/d*4.6*k).toFixed(2)+'px');R.setProperty('--py',(dy/d*4.2*k).toFixed(2)+'px')})}
+const hhmm=s=>s?new Date(s).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):'';
+function texts(s){
+  const c=s.country;
+  switch(s.mode){
+  case 'open':return['Сижу тихо, IP спрятан','Нейросети открыты с '+hhmm(s.since),'Выход через '+nm(c)];
+  case 'checking':return['Принюхиваюсь к сети…','Сеть поменялась — на секунду закрыл и проверяю','Проверяю выход'];
+  case 'paused':return[s.paused_until?'Сплю до '+hhmm(s.paused_until):'Сплю, пока не разбудишь','Пауза: нейросети открыты при любом выходе','Щит выключен'];
+  case 'closed':
+    if(s.proxy)return['Закрыл программы мимо прокси','Браузер ходит через VPN, а терминал — нет','Напрямую — '+(c?nm(c):'нет связи')];
+    if(!c)return['VPN упал — нейронки закрыл','Жду VPN, проверяю каждые 5 секунд','Нет связи с проверкой'];
+    if(s.allow&&!s.allow.split(' ').includes(c))return['Закрыл: страна не из списка','Разрешены только: '+s.allow,'Выход через '+nm(c)];
+    return['Вижу '+nm(c)+' — нейронки закрыл','Жду VPN, проверяю каждые 5 секунд','Выход через '+nm(c)];
+  }
+  return s.installed===false?['Щит ещё не установлен','Поставь службу — она работает с включения Мака','Служба не установлена']:['Служба щита не отвечает','Проверь, что щит установлен','Нет связи со службой'];
+}
+window.S={
+  update(s){
+    st=s;B.dataset.s=s.mode;B.classList.toggle('proxy',!!s.proxy&&s.mode==='closed');B.classList.toggle('noinst',s.installed===false);
+    R.setProperty('--st',COL[s.mode]||COL.off);
+    const [t,sub,chip]=texts(s);$('#hT').textContent=t;$('#hS').textContent=sub;$('#chipT').textContent=chip;
+    $('#tap').textContent=s.mode==='paused'?'Нажми на щит, чтобы разбудить':'Нажми на щит, чтобы выключить';
+    $('#ver').textContent='Щит ИИ '+(s.version||'');
+    $('#swN').classList.toggle('on',!!s.notify);
+    const v=s.allow==='US'?'us':s.allow?'custom':s.deny==='RU BY'?'deny':'custom';
+    $$('input[name=c]').forEach(r=>r.checked=r.value===v);
+    $('#cntVal').textContent=v==='deny'?'Россия, Беларусь':v==='us'?'только США':(s.allow?'только '+s.allow:'кроме '+s.deny);
+    $('#custT').textContent=v==='custom'?(s.allow?'Только из: '+s.allow:'Закрывать в: '+s.deny)+' — изменить…':'Свой список…';
+    $('#fwVal').textContent=s.firewall==='unsupported'?'недоступен':s.firewall==='off'?'выключен':'работает';
+    if(s.mode!==lastMode){if(lastMode){splash();if(s.mode==='open')joy()}lastMode=s.mode}
+  },
+  alert(m,text){
+    const i=text.search(/[:(]/);let t=text,sub='';
+    if(i>0){t=text.slice(0,i).trim();sub=text.slice(i+1).replace(/\)$/,'').trim()}
+    $('#alT').textContent=t;$('#alS').textContent=sub;R.setProperty('--st',COL[m]||COL.off);
+    if(mode==='expanded'){splash();return}
+    set('alert');alT=setTimeout(()=>{if(mode==='alert')set('collapsed')},3600);
+  },
+  log(items){
+    const ul=$('#log');ul.textContent='';
+    if(!items.length){const li=document.createElement('li');li.textContent='Журнал пока пуст';ul.append(li)}
+    for(const e of items){const li=document.createElement('li'),i=document.createElement('i'),tm=document.createElement('time'),x=document.createElement('span');i.style.background=COL[e.k]||'#555';tm.textContent=e.t;x.textContent=e.x;li.append(i,tm,x);ul.append(li)}
+  },
+  // Клик по значку: открыть или закрыть. Если окошко только что закрылось этим же кликом
+  // (клик «мимо» сработал раньше) — не открывать заново.
+  toggle(){const n=Date.now();if(n-lastT<350||n-lastClose<450)return;lastT=n;if(mode==='expanded')set('collapsed');else{set('expanded');post({a:'log'})}},
+  expand(){set('expanded')},
+  collapse(){if(mode==='expanded'||mode==='alert')set('collapsed')},
+  anchor(a){A=a;if(mode==='alert'||mode==='expanded')geo(mode)},
+  look
+};
+$('#al').addEventListener('click',()=>set('expanded'));
+$('#al').addEventListener('mouseenter',()=>clearTimeout(alT));
+$('#al').addEventListener('mouseleave',()=>{if(mode==='alert')alT=setTimeout(()=>{if(mode==='alert')set('collapsed')},1800)});
+// Клик по щиту: выключить (пауза до включения) или разбудить.
+hero.addEventListener('click',()=>{if(st.mode==='off')return;post(st.mode==='paused'?{a:'resume'}:{a:'pause',min:0})});
+$$('[data-go]').forEach(b=>b.addEventListener('click',()=>go(b.dataset.go)));
+$$('[data-back]').forEach(b=>b.addEventListener('click',()=>go(null)));
+$$('[data-a]').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();const a=b.dataset.a;post({a});if(a==='quit'||a==='uninstall'||a==='install'||a==='readme'||a==='proxyhelp')set('collapsed')}));
+$$('.seg button').forEach(b=>b.addEventListener('click',()=>post({a:'pause',min:+b.dataset.p})));
+$('#swN').addEventListener('click',()=>post({a:'config',deny:st.deny,allow:st.allow,notify:!st.notify}));
+$$('input[name=c]').forEach(r=>r.addEventListener('change',()=>{
+  if(r.value==='deny')post({a:'config',deny:'RU BY',allow:'',notify:st.notify});
+  else if(r.value==='us')post({a:'config',deny:st.deny||'RU BY',allow:'US',notify:st.notify});
+  else post({a:'custom'});
+}));
+$('#custT').addEventListener('click',()=>{if($('input[value=custom]').checked)post({a:'custom'})});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')set('collapsed')});
+document.addEventListener('mousemove',e=>look(e.clientX,e.clientY));
+cls();post({a:'hello'});post({a:'ready'});
+}
+</script>
+</body>
+</html>

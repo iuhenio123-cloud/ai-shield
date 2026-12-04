@@ -7,3 +7,4 @@ cmd/*/rsrc_windows_*.syso
 # внутренние заметки (не для репозитория)
 /post.md
 /SIGNING.md
+/design/

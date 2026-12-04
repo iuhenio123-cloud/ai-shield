@@ -122,6 +122,40 @@ func shield(side int, fill color.NRGBA, m mark, bg *color.NRGBA, scale float64) 
 	return img
 }
 
+// tmpl — шаблонный значок для строки меню macOS (как системные): чёрный щит со знаком,
+// вырезанным насквозь; «off» — только контур. macOS сама перекрашивает его под тему.
+func tmpl(side int, m mark, outline bool) *image.NRGBA {
+	img := image.NewNRGBA(image.Rect(0, 0, side, side))
+	const ss = 4
+	for py := 0; py < side; py++ {
+		for px := 0; px < side; px++ {
+			on := 0
+			for sy := 0; sy < ss; sy++ {
+				for sx := 0; sx < ss; sx++ {
+					fx := (float64(px) + (float64(sx)+0.5)/ss) / float64(side)
+					fy := (float64(py) + (float64(sy)+0.5)/ss) / float64(side)
+					x := (fx - 0.5) * 2 / 0.9
+					y := (fy-0.5)/0.9 + 0.5
+					if !inShield(x, y) {
+						continue
+					}
+					if outline && inShield(x/0.78, (y-0.12)/0.8) {
+						continue
+					}
+					if !outline && inMark(m, x, y) {
+						continue
+					}
+					on++
+				}
+			}
+			if on > 0 {
+				img.SetNRGBA(px, py, color.NRGBA{0, 0, 0, uint8(on * 255 / (ss * ss))})
+			}
+		}
+	}
+	return img
+}
+
 func inRoundRect(x, y float64) bool {
 	const m, rad = 0.1, 0.18 // поля и скругление как у иконок macOS
 	if x < m || x > 1-m || y < m || y > 1-m {
@@ -168,6 +202,7 @@ func main() {
 	}{"open": {green, "check"}, "closed": {red, "cross"}, "checking": {amber, "dots"}, "paused": {grey, "pause"}, "off": {grey, "none"}}
 	for name, s := range states {
 		os.WriteFile(filepath.Join(out, name+".png"), pngBytes(shield(64, s.c, marks[s.m], nil, 0.94)), 0o644)
+		os.WriteFile(filepath.Join(out, name+"-tmpl.png"), pngBytes(tmpl(36, marks[s.m], name == "off")), 0o644)
 		sizes := []int{16, 20, 24, 32, 48}
 		var fr [][]byte
 		for _, z := range sizes {

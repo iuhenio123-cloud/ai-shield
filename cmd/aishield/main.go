@@ -7,9 +7,9 @@ package main
 
 import (
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
-	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -33,7 +33,7 @@ func main() {
 		paths.Socket = testSocket(*testDir)
 		paths.Log = *testDir + "/shield.log"
 	}
-	if !lockSingle() {
+	if *testDir == "" && !lockSingle() {
 		return // значок уже запущен
 	}
 	client = shield.NewClient(shield.Dialer(paths))
@@ -64,6 +64,12 @@ var u ui
 func onReady() {
 	systray.SetIcon(icons.For("off"))
 	systray.SetTooltip("Щит ИИ")
+	if useIsland() { // Mac: вместо меню — «островок» из выреза камеры
+		startIsland()
+		go poll()
+		go firstRun()
+		return
+	}
 
 	u.status = systray.AddMenuItem("Щит ИИ: подключаюсь к службе…", "")
 	u.status.Disable()
@@ -75,7 +81,6 @@ func onReady() {
 	u.install = systray.AddMenuItem("Установить службу щита…", "Нужен пароль администратора")
 	u.install.Hide()
 	systray.AddSeparator()
-
 
 	u.check = systray.AddMenuItem("Проверить сейчас", "")
 	u.pause = systray.AddMenuItem("Пауза", "Временно выключить щит: нейросети будут открыты при любом выходе")
@@ -124,7 +129,7 @@ func firstRun() {
 	// Обновились тихо (например, после перезагрузки значок уже новый) — сказать об этом.
 	if prev := seenVersion(); prev != shield.Version && shield.Version != "dev" {
 		if prev != "" {
-			notify("Щит ИИ обновлён до версии " + shield.Version)
+			say("open", "Щит ИИ обновлён: версия "+shield.Version)
 		}
 		setSeenVersion(shield.Version)
 	}
@@ -375,6 +380,10 @@ func versionOf(s string) string {
 
 func refresh() {
 	s, err := client.Status()
+	if islandOn {
+		refreshIsland(s, err)
+		return
+	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if err != nil {
@@ -563,4 +572,46 @@ func showAbout() {
 		"Сделано в Бюро SVLV. Новые версии, разборы и другие штуки — в Telegram-канале:\n" + channelURL + "\n\n" +
 		"Щит прячет IP, но не страну аккаунта, карты и телефона — их сервисы видят и так."
 	showText("about", "О программе", text, channelURL, "Открыть канал в Telegram", false, false, 520, 400)
+}
+
+// refreshIsland — то же, что refresh, но для «островка»: значок в строке меню + состояние в HTML.
+func refreshIsland(s shield.Status, err error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if err != nil {
+		u.connected = false
+		systray.SetTemplateIcon(icons.Template("off"), icons.For("off"))
+		systray.SetTitle("")
+		systray.SetTooltip("Щит ИИ: служба не работает")
+		islandPush(nil, false, false)
+		return
+	}
+	u.connected = true
+	if !u.seqInit {
+		u.seenSeq, u.seqInit = s.EventSeq, true
+	} else if s.EventSeq != u.seenSeq {
+		u.seenSeq = s.EventSeq
+		if s.Notify && s.EventText != "" {
+			m, t := string(s.Mode), s.EventText
+			go say(m, t)
+		}
+	}
+	u.last = s
+	systray.SetTemplateIcon(icons.Template(string(s.Mode)), icons.For(string(s.Mode)))
+	// Без текста рядом со значком: иначе «US» то появляется, то пропадает, и значок прыгает.
+	systray.SetTitle("")
+	if s.Mode == shield.ModeOpen {
+		systray.SetTooltip("Щит ИИ: открыто, выход " + s.Country)
+	} else {
+		systray.SetTooltip("Щит ИИ")
+	}
+	if s.Mode == shield.ModeClosed {
+		if time.Since(u.proxyAt) > 5*time.Second {
+			u.proxyOn, u.proxyAddr = proxyInfo()
+			u.proxyAt = time.Now()
+		}
+	} else {
+		u.proxyOn = false
+	}
+	islandPush(&s, true, u.proxyOn && s.Mode == shield.ModeClosed)
 }

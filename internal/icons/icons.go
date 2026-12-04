@@ -27,7 +27,33 @@ var (
 	pausedICO []byte
 	//go:embed off.ico
 	offICO []byte
+
+	//go:embed open-tmpl.png
+	openT []byte
+	//go:embed closed-tmpl.png
+	closedT []byte
+	//go:embed checking-tmpl.png
+	checkingT []byte
+	//go:embed paused-tmpl.png
+	pausedT []byte
+	//go:embed off-tmpl.png
+	offT []byte
 )
+
+// Template — монохромный значок для строки меню macOS (перекрашивается под светлую/тёмную тему).
+func Template(state string) []byte {
+	switch state {
+	case "open":
+		return openT
+	case "closed":
+		return closedT
+	case "checking":
+		return checkingT
+	case "paused":
+		return pausedT
+	}
+	return offT
+}
 
 // For — значок для состояния: open, closed, checking, paused, off.
 func For(state string) []byte {
