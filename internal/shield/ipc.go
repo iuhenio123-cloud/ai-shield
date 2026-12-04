@@ -41,6 +41,11 @@ func Handler(e *Engine, lg *Log) http.Handler {
 		}
 		js(w, e.Status())
 	})
+	m.HandleFunc("POST /leaks", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		js(w, e.Leaks(ctx))
+	})
 	m.HandleFunc("GET /log", func(w http.ResponseWriter, r *http.Request) {
 		n, _ := strconv.Atoi(r.URL.Query().Get("n"))
 		if n <= 0 || n > 2000 {
@@ -110,6 +115,15 @@ func (c *Client) Status() (Status, error) {
 }
 func (c *Client) Pause(min int) error {
 	return c.do("POST", "/pause", url.Values{"min": {strconv.Itoa(min)}}, nil, nil)
+}
+
+// Leaks — полный прогон проверок (несколько секунд).
+func (c *Client) Leaks() (*Report, error) {
+	var r Report
+	old := c.hc.Timeout
+	c.hc.Timeout = 20 * time.Second
+	defer func() { c.hc.Timeout = old }()
+	return &r, c.do("POST", "/leaks", nil, nil, &r)
 }
 func (c *Client) Resume() error            { return c.do("POST", "/resume", nil, nil, nil) }
 func (c *Client) CheckNow() error          { return c.do("POST", "/check", nil, nil, nil) }

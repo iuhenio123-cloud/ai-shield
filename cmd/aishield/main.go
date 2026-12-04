@@ -23,6 +23,7 @@ import (
 
 var (
 	testDir = flag.String("test-dir", "", "тестовый режим")
+	sayMsg  = flag.String("say", "", "сказать при запуске (передаёт прежний значок после установки)")
 	client  *shield.Client
 	paths   = shield.DefaultPaths()
 )
@@ -47,6 +48,7 @@ type ui struct {
 	settings, sDefault, sUS, sDeny, sAllow *systray.MenuItem
 	sNotify, logItem, help, install        *systray.MenuItem
 	uninstall, hide, about                 *systray.MenuItem
+	leaks, upd                             *systray.MenuItem
 
 	mu        sync.Mutex
 	last      shield.Status
@@ -64,8 +66,12 @@ var u ui
 func onReady() {
 	systray.SetIcon(icons.For("off"))
 	systray.SetTooltip("Щит ИИ")
-	if useIsland() { // Mac: вместо меню — «островок» из выреза камеры
+	go checkUpdates()
+	if useIsland() { // Mac: вместо меню — «островок» из значка
 		startIsland()
+		if *sayMsg != "" {
+			go say("open", *sayMsg)
+		}
 		go poll()
 		go firstRun()
 		return
@@ -98,6 +104,9 @@ func onReady() {
 	u.settings.AddSeparator()
 	u.sNotify = u.settings.AddSubMenuItemCheckbox("Уведомления", "", true)
 
+	u.leaks = systray.AddMenuItem("Проверить утечки", "IPv4, IPv6, UDP/WebRTC, путь до каждой нейросети, часовой пояс")
+	u.upd = systray.AddMenuItem("Скачать обновление…", "")
+	u.upd.Hide()
 	u.logItem = systray.AddMenuItem("Журнал", "Что и когда щит закрывал и открывал")
 	u.help = systray.AddMenuItem("Как это работает", "")
 	u.about = systray.AddMenuItem("О программе · версия "+shield.Version, "Версия, автор и канал")
@@ -199,9 +208,13 @@ func doInstall(update bool) {
 	case strings.Contains(out, "CLOSED"):
 		msg = msg + " Сейчас нейросети ЗАКРЫТЫ — это нормально, если VPN выключен. Включите VPN — через пару секунд щит откроет их сам."
 	}
-	if relaunchFromApplications() {
-		notify(msg)
+	// Перезапуск из «Программ»: сообщение скажет уже новый значок — островком, без системного уведомления.
+	if relaunchFromApplications(msg) {
 		systray.Quit()
+		return
+	}
+	if islandOn {
+		say("open", strings.SplitN(msg, "\n", 2)[0])
 		return
 	}
 	alert(msg)
@@ -235,6 +248,10 @@ func clicks() {
 			go askCodes(true)
 		case <-u.sNotify.ClickedCh:
 			err = setCfg(func(c *shield.Config) { c.Notify = !c.Notify })
+		case <-u.leaks.ClickedCh:
+			go showLeaks()
+		case <-u.upd.ClickedCh:
+			openURL(updateURL())
 		case <-u.logItem.ClickedCh:
 			go showLog()
 		case <-u.help.ClickedCh:
@@ -614,4 +631,24 @@ func refreshIsland(s shield.Status, err error) {
 		u.proxyOn = false
 	}
 	islandPush(&s, true, u.proxyOn && s.Mode == shield.ModeClosed)
+}
+
+// showLeaks — «Проверить утечки» для меню (Windows и старое меню Mac): отчёт в окне щита.
+func showLeaks() {
+	rep, err := client.Leaks()
+	if err != nil || rep == nil {
+		alert("Служба щита не отвечает.")
+		return
+	}
+	u.mu.Lock()
+	exit := u.last.Country
+	u.mu.Unlock()
+	mark := map[string]string{"ok": "✓", "bad": "✗", "warn": "!", "na": "·"}
+	var b strings.Builder
+	b.WriteString("Проверка утечек\n\n")
+	for _, p := range append(rep.Items, tzProbe(exit)) {
+		b.WriteString(mark[p.State] + "  " + p.Name + ": " + p.Value + "\n")
+	}
+	b.WriteString("\nНе проверяется: страна аккаунта, карты и телефона; репутация IP — их сервисы видят и без щита.")
+	showText("leaks", "Щит ИИ — проверка утечек", b.String(), channelURL, "Канал Бюро SVLV в Telegram", false, false, 640, 520)
 }

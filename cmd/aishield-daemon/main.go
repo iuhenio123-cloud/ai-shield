@@ -58,8 +58,14 @@ func main() {
 			os.Exit(1)
 		}
 	case "check":
-		r := shield.CheckSure(context.Background(), shield.TraceChecker{HasIPv6: shield.HasGlobalIPv6}, shield.DefaultConfig())
-		fmt.Printf("выход: %s, открыть: %v %s\n", r.Loc, r.OK, r.Reason)
+		r := shield.CheckSure(context.Background(), shield.TraceChecker{HasIPv6: shield.HasGlobalIPv6}, shield.DefaultConfig(), true)
+		if r.Report != nil {
+			mark := map[string]string{"ok": "✅", "bad": "❌", "warn": "⚠️", "na": "·"}
+			for _, p := range r.Report.Items {
+				fmt.Printf("%s %-22s %s\n", mark[p.State], p.Name, p.Value)
+			}
+		}
+		fmt.Printf("\nоткрыть: %v %s\n", r.OK, r.Reason)
 	default:
 		fmt.Println("неизвестная команда:", cmd)
 		os.Exit(2)

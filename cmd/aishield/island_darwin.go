@@ -60,16 +60,17 @@ func callJS(fn string, args ...any) {
 	evalJS("window.S&&S." + fn + "(" + strings.Join(parts, ",") + ")")
 }
 
-// say — уведомление: островком, если он готов (ждём до 4 с после запуска), иначе системным.
+// say — уведомление. На Mac только островком: системные уведомления справа не нужны.
+// Островок ещё грузится — ждём его (до 20 с), а не уходим в систему.
 func say(mode, text string) {
-	if islandOn {
-		select {
-		case <-islandReady:
-		case <-time.After(4 * time.Second):
-		}
-	}
-	if !islandAlert(mode, text) {
+	if !islandOn {
 		notify(text)
+		return
+	}
+	select {
+	case <-islandReady:
+		islandAlert(mode, text)
+	case <-time.After(20 * time.Second):
 	}
 }
 
@@ -187,12 +188,32 @@ func handleIsland(raw string) {
 		readyOnce.Do(func() { close(islandReady) })
 		lastPushed = ""
 		refresh()
+		updMu.Lock()
+		if updVer != "" {
+			callJS("newver", updVer)
+		}
+		updMu.Unlock()
 		if *testDir != "" && os.Getenv("AISHIELD_EXPAND") == "1" { // только для тестов
 			time.Sleep(300 * time.Millisecond)
 			callJS("expand")
 		}
 	case "check":
 		err = client.CheckNow()
+	case "leaks":
+		rep, e := client.Leaks()
+		items := []shield.Probe{}
+		if e == nil && rep != nil {
+			items = rep.Items
+		} else {
+			items = append(items, shield.Probe{Name: "Служба щита", Value: "не отвечает", State: "bad"})
+		}
+		u.mu.Lock()
+		exit := u.last.Country
+		u.mu.Unlock()
+		items = append(items, tzProbe(exit))
+		callJS("leaks", items)
+	case "update":
+		exec.Command("/usr/bin/open", updateURL()).Start()
 	case "pause":
 		err = client.Pause(m.Min)
 	case "resume":
@@ -244,4 +265,10 @@ func handleIsland(raw string) {
 	if m.A != "ready" && m.A != "log" {
 		refresh()
 	}
+}
+
+// announceUpdate — вышла новая версия: островок скажет и покажет кнопку «Обновить».
+func announceUpdate(ver string) {
+	callJS("newver", ver)
+	say("open", "Вышла новая версия Щита ИИ: "+ver+" (нажми, чтобы открыть)")
 }

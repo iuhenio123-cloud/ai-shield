@@ -11,7 +11,7 @@ import (
 
 type fakeCheck struct{ loc string }
 
-func (f *fakeCheck) Check(_ context.Context, c Config) CheckResult {
+func (f *fakeCheck) Check(_ context.Context, c Config, _ bool) CheckResult {
 	if !c.CountryOK(f.loc) {
 		return CheckResult{Loc: f.loc, Reason: reasonFor(f.loc)}
 	}
@@ -48,7 +48,7 @@ func newRig(t *testing.T, loc string) *rig {
 func (r *rig) step() {
 	r.now = r.now.Add(time.Second)
 	if req := r.e.Tick(); req != nil {
-		r.e.Apply(req, r.e.Checker.Check(context.Background(), r.e.Config()))
+		r.e.Apply(req, r.e.Checker.Check(context.Background(), r.e.Config(), req.full))
 	}
 }
 

@@ -24,7 +24,9 @@ body.collapsed #wrap,body.collapsed #neck{visibility:hidden}
 #al{display:flex;align-items:center;gap:12px;padding:12px 16px}
 #al svg{flex:none;width:34px;height:37px}
 #al b{display:block;font-size:14.5px;font-weight:600;color:color-mix(in oklab,var(--st) 55%,#fff)}
-#al span{display:block;font-size:12.5px;color:var(--mute)}
+#al span{display:block;font-size:12.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#al b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#al>div{min-width:0}
 /* окошко */
 #ex{padding:12px}
 .pages{position:relative}
@@ -109,6 +111,20 @@ body[data-s=paused] .pauserow{display:none}
 .help p{margin:0 0 9px;font-size:13px}
 .lnk{border:0;background:transparent;padding:0;color:var(--green);font-weight:600}
 .danger{color:var(--red)}
+.lk{list-style:none;margin:0;padding:0;max-height:380px;overflow:auto}
+.lk li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px;padding:8px 10px;font-size:13px;align-items:start}
+.lk li+li{border-top:1px solid var(--line)}
+.lk b{display:block;font-weight:600}
+.lk span{color:var(--mute);font-size:12.5px}
+.lk i{width:16px;height:16px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:10px;font-weight:800;color:#0e0e10;margin-top:1px}
+.lk .ok i{background:var(--green)}.lk .bad i{background:var(--red)}.lk .warn i{background:var(--amber)}.lk .na i{background:#555}
+.lk .bad b{color:#ff8a8c}
+.again{width:100%;margin-top:10px;border:0;border-radius:12px;padding:9px;background:var(--card);color:var(--ink);font-weight:600;transition:transform .2s var(--spring),background .2s}
+.again:hover{background:rgba(255,255,255,.12)}.again:active{transform:scale(.97)}
+.upd{display:none;border:0;border-radius:99px;padding:5px 11px;background:var(--green);color:#fff;font-size:12px;font-weight:700;transition:transform .2s var(--spring)}
+.upd:active{transform:scale(.95)}
+body.hasupd .upd{display:inline-block}
+body.hasupd #ver{display:none}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -167,14 +183,21 @@ body[data-s=paused] .pauserow{display:none}
      </div>
     </div>
     <div class="foot">
-     <small id="ver">Щит ИИ</small>
+     <small id="ver">Щит ИИ</small><button class="upd" id="upd" data-a="update">Обновить</button>
      <div class="rbs">
-      <button class="rb" data-a="check" title="Проверить выход сейчас"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M16 10a6 6 0 1 1-1.8-4.3"/><path d="M16 4v3.5h-3.5"/></svg></button>
+      <button class="rb" data-go="pgLeaks" title="Проверить утечки"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.5c1.8 1.1 4 1.6 6 1.6 0 6.2-2.4 10.6-6 13.4-3.6-2.8-6-7.2-6-13.4 2 0 4.2-.5 6-1.6Z"/><path d="m7.3 10 1.9 1.9 3.6-3.8"/></svg></button>
       <button class="rb" data-go="pgLog" title="Журнал"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5h10M5 10h10M5 15h6"/></svg></button>
       <button class="rb" data-go="pgHelp" title="Как это работает"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7.5 7.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5v.4"/><circle cx="10" cy="15" r=".6" fill="currentColor"/></svg></button>
       <button class="rb" data-a="quit" title="Выйти — защита продолжит работать"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 3v7"/><path d="M5.6 6a6 6 0 1 0 8.8 0"/></svg></button>
      </div>
     </div>
+   </section>
+
+   <section class="page sub" id="pgLeaks">
+    <div class="top"><button class="back" data-back>‹ Назад</button><b>Проверка утечек</b></div>
+    <div class="grp"><ul class="lk" id="lk"></ul></div>
+    <button class="again" id="again">Проверить ещё раз</button>
+    <p class="note">Не проверяется: страна аккаунта, карты и телефона, репутация IP — их сервисы видят и без щита.</p>
    </section>
 
    <section class="page sub" id="pgLog">
@@ -259,7 +282,8 @@ function set(m){
 }
 function relayout(){if(mode==='expanded')geo('expanded')}
 const ro=new ResizeObserver(relayout);ro.observe($('#pgMain'));$$('.sub').forEach(p=>ro.observe(p));
-function go(id,quiet){$$('.sub').forEach(p=>p.classList.toggle('act',p.id===id));pages.classList.toggle('in',!!id);if(id==='pgLog')post({a:'log'});if(!quiet)relayout()}
+function go(id,quiet){$$('.sub').forEach(p=>p.classList.toggle('act',p.id===id));pages.classList.toggle('in',!!id);if(id==='pgLog')post({a:'log'});if(id==='pgLeaks')runLeaks();if(!quiet)relayout()}
+function runLeaks(){const ul=$('#lk');ul.textContent='';const li=document.createElement('li');li.className='na';li.innerHTML='<i>…</i><div><b>Проверяю…</b><span>пара секунд: IPv4, IPv6, UDP, путь до каждой нейросети</span></div>';ul.append(li);post({a:'leaks'});relayout()}
 function splash(){hero.classList.remove('splash');void hero.offsetWidth;hero.classList.add('splash')}
 function joy(){B.classList.add('joy');setTimeout(()=>B.classList.remove('joy'),900)}
 // Глаза за курсором: место щита кешируем, двигаем зрачки раз в кадр.
@@ -297,8 +321,10 @@ window.S={
     if(s.mode!==lastMode){if(lastMode){splash();if(s.mode==='open')joy()}lastMode=s.mode}
   },
   alert(m,text){
-    const i=text.search(/[:(]/);let t=text,sub='';
-    if(i>0){t=text.slice(0,i).trim();sub=text.slice(i+1).replace(/\)$/,'').trim()}
+    // «Заголовок: подробности», «Заголовок (подробности)» или «Первое предложение. Остальное».
+    let i=text.search(/[:(]/),j=text.indexOf('. '),t=text,sub='';
+    if(j>0&&(i<0||j<i)){t=text.slice(0,j).trim();sub=text.slice(j+2).trim()}
+    else if(i>0){t=text.slice(0,i).trim();sub=text.slice(i+1).replace(/\)$/,'').trim()}
     $('#alT').textContent=t;$('#alS').textContent=sub;R.setProperty('--st',COL[m]||COL.off);
     if(mode==='expanded'){splash();return}
     set('alert');alT=setTimeout(()=>{if(mode==='alert')set('collapsed')},3600);
@@ -310,6 +336,13 @@ window.S={
   },
   // Клик по значку: открыть или закрыть. Если окошко только что закрылось этим же кликом
   // (клик «мимо» сработал раньше) — не открывать заново.
+  leaks(items){
+    const ul=$('#lk');ul.textContent='';const sym={ok:'✓',bad:'✕',warn:'!',na:'·'};
+    for(const p of items){const li=document.createElement('li'),i=document.createElement('i'),d=document.createElement('div'),b=document.createElement('b'),sp=document.createElement('span');
+      li.className=p.state;i.textContent=sym[p.state]||'·';b.textContent=p.name;sp.textContent=p.value;d.append(b,sp);li.append(i,d);ul.append(li)}
+    relayout();
+  },
+  newver(v){B.classList.add('hasupd');$('#upd').textContent='Обновить до '+v},
   toggle(){const n=Date.now();if(n-lastT<350||n-lastClose<450)return;lastT=n;if(mode==='expanded')set('collapsed');else{set('expanded');post({a:'log'})}},
   expand(){set('expanded')},
   collapse(){if(mode==='expanded'||mode==='alert')set('collapsed')},
@@ -332,6 +365,7 @@ $$('input[name=c]').forEach(r=>r.addEventListener('change',()=>{
   else post({a:'custom'});
 }));
 $('#custT').addEventListener('click',()=>{if($('input[value=custom]').checked)post({a:'custom'})});
+$('#again').addEventListener('click',runLeaks);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')set('collapsed')});
 document.addEventListener('mousemove',e=>look(e.clientX,e.clientY));
 cls();post({a:'hello'});post({a:'ready'});

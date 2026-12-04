@@ -31,6 +31,7 @@ type Status struct {
 	Firewall    string     `json:"firewall"`
 	EventSeq    int        `json:"event_seq"` // растёт на каждое событие для уведомления
 	EventText   string     `json:"event_text"`
+	Leaks       *Report    `json:"leaks,omitempty"` // последний полный отчёт «Проверить утечки»
 	Version     string     `json:"version"`
 }
 
@@ -59,6 +60,8 @@ type Engine struct {
 	force      bool
 	inFlight   bool
 	lastCheck  time.Time
+	lastFull   time.Time // полная проверка (UDP + путь до каждой нейросети) — при смене сети и раз в 5 минут
+	report     *Report
 	loud       bool // уже сказали «закрыто» — при открытии скажем «открыто»
 	paused     bool
 	pauseUntil time.Time
@@ -68,6 +71,7 @@ type Engine struct {
 type checkReq struct {
 	gen  int
 	sure bool
+	full bool
 }
 
 func (e *Engine) now() time.Time {
@@ -185,13 +189,16 @@ func (e *Engine) Tick() *checkReq {
 	var req *checkReq
 	switch {
 	case e.needSure || e.force:
-		req = &checkReq{e.gen, true}
+		req = &checkReq{e.gen, true, true}
 	case e.st.Mode == ModeClosed && now.Sub(e.lastCheck) >= e.ClosedEvery:
-		req = &checkReq{e.gen, false}
+		req = &checkReq{e.gen, false, false}
 	case e.st.Mode == ModeOpen && now.Sub(e.lastCheck) >= e.OpenEvery:
-		req = &checkReq{e.gen, true}
+		req = &checkReq{e.gen, true, now.Sub(e.lastFull) >= 5*time.Minute}
 	}
 	if req != nil {
+		if req.full {
+			e.lastFull = now
+		}
 		e.force = false
 		e.inFlight = true
 		e.lastCheck = now
@@ -204,6 +211,9 @@ func (e *Engine) Apply(req *checkReq, r CheckResult) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.inFlight = false
+	if r.Report != nil {
+		e.report = r.Report
+	}
 	if req.gen != e.gen || e.paused {
 		return
 	}
@@ -238,14 +248,14 @@ func (e *Engine) RunCheck(ctx context.Context, req *checkReq) CheckResult {
 	e.mu.Unlock()
 	var r CheckResult
 	if req.sure {
-		r = CheckSure(ctx, e.Checker, cfg)
+		r = CheckSure(ctx, e.Checker, cfg, req.full)
 	} else {
-		r = e.Checker.Check(ctx, cfg)
+		r = e.Checker.Check(ctx, cfg, req.full)
 	}
 	if r.Loc != "" {
 		e.FW.MarkOK()
 	} else if e.FW.Verify(ctx) { // запрет брандмауэра мешал самой проверке — повторить без него
-		r = e.Checker.Check(ctx, cfg)
+		r = e.Checker.Check(ctx, cfg, req.full)
 	}
 	return r
 }
@@ -304,7 +314,28 @@ func (e *Engine) Status() Status {
 	s.Deny, s.Allow, s.Notify = e.cfg.Deny, e.cfg.Allow, e.cfg.Notify
 	s.Firewall = e.FW.State()
 	s.Version = Version
+	s.Leaks = e.report
 	return s
+}
+
+// Leaks — «Проверить утечки» по кнопке: полный прогон прямо сейчас. Нашлась утечка при открытом
+// щите — сразу перепроверка, и щит закроется обычным путём.
+func (e *Engine) Leaks(ctx context.Context) *Report {
+	e.mu.Lock()
+	cfg := e.cfg
+	e.mu.Unlock()
+	r := e.Checker.Check(ctx, cfg, true)
+	e.mu.Lock()
+	if r.Report != nil {
+		e.report = r.Report
+	}
+	if !r.OK && e.st.Mode == ModeOpen {
+		e.force = true
+	}
+	rep := e.report
+	e.mu.Unlock()
+	e.poke()
+	return rep
 }
 
 // Pause: d == 0 — до ручного включения.

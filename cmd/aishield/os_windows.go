@@ -206,7 +206,7 @@ func runUninstall() error {
 }
 
 // relaunchFromApplications: запущены не из Program Files — открыть установленную копию.
-func relaunchFromApplications() bool {
+func relaunchFromApplications(msg string) bool {
 	if strings.EqualFold(filepath.Clean(exeDir()), filepath.Clean(paths.InstallDir)) {
 		return false
 	}
@@ -249,3 +249,7 @@ func shellProxyHint(addr string) string {
 }
 
 const reopenHint = "откройте «Щит ИИ» в меню Пуск."
+
+func openURL(u string) {
+	exec.Command("rundll32", "url.dll,FileProtocolHandler", u).Start()
+}

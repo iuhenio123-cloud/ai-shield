@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"runtime"
@@ -29,34 +30,15 @@ var AnthropicNets6 = []string{"2607:6bc0::/48"}
 
 // CheckResult — что ответила проверка.
 type CheckResult struct {
-	Loc    string // страна выхода; пусто — ответа не было
-	OK     bool   // можно открывать
-	Reason string // почему закрыто (для человека)
+	Loc    string  // страна выхода; пусто — ответа не было
+	OK     bool    // можно открывать
+	Reason string  // почему закрыто (для человека)
+	Report *Report // полный отчёт «Проверить утечки» (только при full)
 }
 
-// Checker — как щит узнаёт страну выхода. Подменяется в тестах.
+// Checker — как щит узнаёт страну выхода. full — заодно проверить UDP и путь до каждой нейросети.
 type Checker interface {
-	Check(ctx context.Context, c Config) CheckResult
-}
-
-// TraceChecker спрашивает claude.ai/cdn-cgi/trace напрямую: без системного прокси и мимо hosts
-// (адрес узнаём у 1.1.1.1 сами) — так ходят программы, которые прокси не слушают (Claude Code).
-type TraceChecker struct {
-	HasIPv6 func() bool
-}
-
-func (t TraceChecker) Check(ctx context.Context, c Config) CheckResult {
-	loc := traceLoc(ctx, CheckHost, false)
-	if !c.CountryOK(loc) {
-		return CheckResult{Loc: loc, Reason: reasonFor(loc)}
-	}
-	// Есть IPv6 — проверяем и его: бывает, что VPN заворачивает только IPv4.
-	if t.HasIPv6 != nil && t.HasIPv6() {
-		if l6 := traceLoc(ctx, V6Host, true); l6 != "" && !c.CountryOK(l6) {
-			return CheckResult{Loc: l6, Reason: "выход по IPv6 через " + l6 + " (VPN не заворачивает IPv6)"}
-		}
-	}
-	return CheckResult{Loc: loc, OK: true}
+	Check(ctx context.Context, c Config, full bool) CheckResult
 }
 
 func reasonFor(loc string) string {
@@ -67,10 +49,10 @@ func reasonFor(loc string) string {
 }
 
 // CheckSure — таймаут не повод рвать работу: переспрашиваем до трёх раз. Чёткий ответ «RU» — сразу «нет».
-func CheckSure(ctx context.Context, ch Checker, c Config) CheckResult {
+func CheckSure(ctx context.Context, ch Checker, c Config, full bool) CheckResult {
 	var r CheckResult
 	for i, pause := range []time.Duration{2 * time.Second, 3 * time.Second, 0} {
-		r = ch.Check(ctx, c)
+		r = ch.Check(ctx, c, full)
 		if r.OK || r.Loc != "" || i == 2 {
 			return r
 		}
@@ -105,28 +87,43 @@ func lookup(ctx context.Context, host string, v6 bool) string {
 }
 
 func traceLoc(ctx context.Context, host string, v6 bool) string {
+	loc, _ := traceLocIP(ctx, host, v6)
+	return loc
+}
+
+// traceLocIP — страна и публичный адрес, какими нас видит host по TCP.
+func traceLocIP(ctx context.Context, host string, v6 bool) (string, string) {
 	var ips []string
 	if ip := lookup(ctx, host, v6); ip != "" {
 		ips = append(ips, ip)
 	}
-	if !v6 && (len(ips) == 0 || ips[0] != CheckIP) {
+	if !v6 && host == CheckHost && (len(ips) == 0 || ips[0] != CheckIP) {
 		ips = append(ips, CheckIP) // DNS соврал или молчит — пробуем известный адрес
 	}
 	for _, ip := range ips {
-		if loc, err := TraceVia(ctx, host, ip, v6); err == nil && loc != "" {
-			return loc
+		if t, err := traceAt(ctx, host, ip, v6, 0); err == nil && t["loc"] != "" {
+			return t["loc"], t["ip"]
 		}
 	}
-	return ""
+	return "", ""
 }
 
 // TraceVia — запрос /cdn-cgi/trace к host на конкретный ip, напрямую (без прокси).
 func TraceVia(ctx context.Context, host, ip string, v6 bool) (string, error) {
+	t, err := traceAt(ctx, host, ip, v6, 0)
+	return t["loc"], err
+}
+
+// traceAt — то же, но с ответом целиком (loc, ip, http…) и, если ifIdx>0, строго через этот интерфейс.
+func traceAt(ctx context.Context, host, ip string, v6 bool, ifIdx int) (map[string]string, error) {
 	nw := "tcp4"
 	if v6 {
 		nw = "tcp6"
 	}
 	d := &net.Dialer{Timeout: 5 * time.Second}
+	if ifIdx > 0 && canBind {
+		d.Control = bindIface(ifIdx, v6)
+	}
 	tr := &http.Transport{
 		Proxy: nil,
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -141,22 +138,28 @@ func TraceVia(ctx context.Context, host, ip string, v6 bool) (string, error) {
 	req.Header.Set("User-Agent", "ai-shield/"+Version)
 	resp, err := cl.Do(req)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return "", fmt.Errorf("HTTP %d", resp.StatusCode)
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
-	sc := bufio.NewScanner(resp.Body)
+	return parseTrace(resp.Body)
+}
+
+func parseTrace(r io.Reader) (map[string]string, error) {
+	out := map[string]string{}
+	sc := bufio.NewScanner(r)
 	for sc.Scan() {
-		if v, ok := strings.CutPrefix(sc.Text(), "loc="); ok {
-			v = strings.ToUpper(strings.TrimSpace(v))
-			if len(v) == 2 {
-				return v, nil
-			}
+		if k, v, ok := strings.Cut(sc.Text(), "="); ok {
+			out[k] = strings.TrimSpace(v)
 		}
 	}
-	return "", fmt.Errorf("нет loc в ответе")
+	if l := strings.ToUpper(out["loc"]); len(l) == 2 {
+		out["loc"] = l
+		return out, nil
+	}
+	return out, fmt.Errorf("нет loc в ответе")
 }
 
 // NetSig — «отпечаток» сети: с какого адреса система пойдёт к нейросети (это и есть маршрут:

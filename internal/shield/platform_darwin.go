@@ -66,6 +66,8 @@ func PFRules() string {
 table <aishield6> const { %s }
 pass out quick proto tcp from any to <aishield4> port 443 user root keep state
 pass out quick proto tcp from any to <aishield6> port 443 user root keep state
+pass out quick proto udp from any to <aishield4> port 443 user root keep state
+pass out quick proto udp from any to <aishield6> port 443 user root keep state
 block return out quick from any to <aishield4>
 block return out quick from any to <aishield6>
 `, strings.Join(AnthropicNets4, ", "), strings.Join(AnthropicNets6, ", "))

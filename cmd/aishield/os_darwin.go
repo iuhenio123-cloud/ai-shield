@@ -158,12 +158,13 @@ func runUninstall() error {
 }
 
 // relaunchFromApplications: если запущены не из /Applications — открыть установленную копию.
-func relaunchFromApplications() bool {
+func relaunchFromApplications(msg string) bool {
 	if filepath.Clean(appBundle()) == paths.App {
 		return false
 	}
 	unlockSingle()
-	exec.Command("/usr/bin/open", "-n", paths.App).Start()
+	first := strings.SplitN(msg, "\n", 2)[0]
+	exec.Command("/usr/bin/open", "-n", paths.App, "--args", "--say", first).Start()
 	return true
 }
 
@@ -202,3 +203,5 @@ func shellProxyHint(addr string) string {
 const reopenHint = "откройте «Щит ИИ» в Программах."
 
 var _ = shield.Version
+
+func openURL(u string) { exec.Command("/usr/bin/open", u).Start() }
