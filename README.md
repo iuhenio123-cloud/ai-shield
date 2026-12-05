@@ -138,7 +138,7 @@ macOS 13, а нам нужна и Monterey (12).
 go test ./internal/...
 ```
 
-Итог — в `dist/`: `AI-Shield-Mac.zip`, `AI-Shield-Windows.zip`, `AI-Shield-Windows-ARM.zip`.
+Итог — в `dist/` только архивы: `AI-Shield-Mac.zip`, `AI-Shield-Windows.zip`, `AI-Shield-Windows-ARM.zip` (распакованных копий не остаётся — иначе Мак видит второй «Щит ИИ»).
 Сборка Mac идёт во временной папке вне `~/Documents`: iCloud вешает на папки атрибуты, и codesign
 отказывается подписывать.
 
