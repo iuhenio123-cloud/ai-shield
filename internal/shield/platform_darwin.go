@@ -61,17 +61,44 @@ func pfctl(stdin string, args ...string) (string, error) {
 	return string(out), err
 }
 
-func PFRules() string {
-	return fmt.Sprintf(`table <aishield4> const { %s }
+// PFRules — правила для сетей Anthropic. Без pin — закрыто всё (щит закрыт). С pin — можно только
+// через проверенный интерфейс (обычно туннель VPN): программа, которая попробует сходить к Claude
+// напрямую через Wi-Fi или модем, получит отказ. Сама служба (root) ходит везде — ей проверять пути.
+func PFRules(pin4, pin6 string) string {
+	r := fmt.Sprintf(`table <aishield4> const { %s }
 table <aishield6> const { %s }
 pass out quick proto tcp from any to <aishield4> port 443 user root keep state
 pass out quick proto tcp from any to <aishield6> port 443 user root keep state
 pass out quick proto udp from any to <aishield4> port 443 user root keep state
 pass out quick proto udp from any to <aishield6> port 443 user root keep state
-block return out quick from any to <aishield4>
-block return out quick from any to <aishield6>
 `, strings.Join(AnthropicNets4, ", "), strings.Join(AnthropicNets6, ", "))
+	if pin4 != "" {
+		r += "pass out quick on " + pin4 + " from any to <aishield4> keep state\n"
+	}
+	if pin6 != "" {
+		r += "pass out quick on " + pin6 + " from any to <aishield6> keep state\n"
+	}
+	return r + "block return out quick from any to <aishield4>\nblock return out quick from any to <aishield6>\n"
 }
+
+func (p *PF) load(rules string) error {
+	if out, err := pfctl(rules, "-a", PFAnchor, "-f", "-"); err != nil {
+		return fmt.Errorf("%v: %s", err, strings.TrimSpace(out))
+	}
+	if p.token == "" {
+		out, err := pfctl("", "-E")
+		if m := tokenRe.FindStringSubmatch(out); m != nil {
+			p.token = m[1]
+			os.WriteFile(p.TokenPath, []byte(p.token), 0o600)
+		} else if err != nil {
+			return fmt.Errorf("pfctl -E: %v: %s", err, strings.TrimSpace(out))
+		}
+	}
+	return nil
+}
+
+// Pin — открыть Claude только через проверенный интерфейс.
+func (p *PF) Pin(if4, if6 string) error { return p.load(PFRules(if4, if6)) }
 
 var tokenRe = regexp.MustCompile(`Token : (\d+)`)
 
@@ -94,17 +121,8 @@ func (p *PF) releaseStale() {
 }
 
 func (p *PF) Block() error {
-	if out, err := pfctl(PFRules(), "-a", PFAnchor, "-f", "-"); err != nil {
-		return fmt.Errorf("%v: %s", err, strings.TrimSpace(out))
-	}
-	if p.token == "" {
-		out, err := pfctl("", "-E")
-		if m := tokenRe.FindStringSubmatch(out); m != nil {
-			p.token = m[1]
-			os.WriteFile(p.TokenPath, []byte(p.token), 0o600)
-		} else if err != nil {
-			return fmt.Errorf("pfctl -E: %v: %s", err, strings.TrimSpace(out))
-		}
+	if err := p.load(PFRules("", "")); err != nil {
+		return err
 	}
 	// Уже открытые соединения pf пропускает по «состоянию» — обрываем их.
 	for _, n := range AnthropicNets4 {

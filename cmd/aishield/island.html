@@ -317,7 +317,7 @@ window.S={
     $$('input[name=c]').forEach(r=>r.checked=r.value===v);
     $('#cntVal').textContent=v==='deny'?'Россия, Беларусь':v==='us'?'только США':(s.allow?'только '+s.allow:'кроме '+s.deny);
     $('#custT').textContent=v==='custom'?(s.allow?'Только из: '+s.allow:'Закрывать в: '+s.deny)+' — изменить…':'Свой список…';
-    $('#fwVal').textContent=s.firewall==='unsupported'?'недоступен':s.firewall==='off'?'выключен':'работает';
+    $('#fwVal').textContent=s.firewall==='unsupported'?'недоступен':s.firewall==='off'?'выключен':s.firewall==='pinned'?'только через VPN':'работает';
     if(s.mode!==lastMode){if(lastMode){splash();if(s.mode==='open')joy()}lastMode=s.mode}
   },
   alert(m,text){

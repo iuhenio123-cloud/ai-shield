@@ -98,6 +98,7 @@ type islandState struct {
 	Allow       string     `json:"allow"`
 	Notify      bool       `json:"notify"`
 	Firewall    string     `json:"firewall"`
+	FwIface     string     `json:"fw_iface"`
 	Version     string     `json:"version"`
 	Installed   bool       `json:"installed"`
 	Proxy       bool       `json:"proxy"`
@@ -109,7 +110,7 @@ func islandPush(s *shield.Status, connected, proxy bool) {
 	st := islandState{Mode: "off", Version: shield.Version, Installed: installed() || *testDir != "", Notify: true, Proxy: proxy}
 	if connected && s != nil {
 		st.Mode, st.Country, st.Reason, st.Since, st.PausedUntil = string(s.Mode), s.Country, s.Reason, s.Since, s.PausedUntil
-		st.Deny, st.Allow, st.Notify, st.Firewall = s.Deny, s.Allow, s.Notify, s.Firewall
+		st.Deny, st.Allow, st.Notify, st.Firewall, st.FwIface = s.Deny, s.Allow, s.Notify, s.Firewall, s.FwIface
 	}
 	b, _ := json.Marshal(st)
 	if string(b) == lastPushed {
@@ -208,9 +209,9 @@ func handleIsland(raw string) {
 			items = append(items, shield.Probe{Name: "Служба щита", Value: "не отвечает", State: "bad"})
 		}
 		u.mu.Lock()
-		exit := u.last.Country
+		exit, fw, fwIf, mode := u.last.Country, u.last.Firewall, u.last.FwIface, u.last.Mode
 		u.mu.Unlock()
-		items = append(items, tzProbe(exit))
+		items = append(items, pinProbe(mode, fw, fwIf), tzProbe(exit))
 		callJS("leaks", items)
 	case "update":
 		exec.Command("/usr/bin/open", updateURL()).Start()

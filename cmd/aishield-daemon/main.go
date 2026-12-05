@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"syscall"
 
 	"aishield/internal/setup"
@@ -110,6 +111,7 @@ func Run(ctx context.Context, testDir string) error {
 		ConfigPath: p.Config,
 		PausePath:  p.Pause,
 		Watch:      shield.WatchNet,
+		Pin:        runtime.GOOS == "darwin", // на Windows привязки к интерфейсу пока нет
 	}
 	if _, err := os.Stat(p.Config); err != nil {
 		shield.SaveConfig(p.Config, shield.DefaultConfig())

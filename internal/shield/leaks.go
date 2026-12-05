@@ -188,6 +188,25 @@ func srcFor(ip string) net.IP {
 	return nil
 }
 
+// routeIface — через какой интерфейс система пойдёт к ip (имя, например utun4 или en0).
+func routeIface(ip string, v6 bool) string {
+	nw, addr := "udp4", net.JoinHostPort(ip, "443")
+	if v6 {
+		nw = "udp6"
+	}
+	c, err := net.Dial(nw, addr)
+	if err != nil {
+		return ""
+	}
+	defer c.Close()
+	ua, ok := c.LocalAddr().(*net.UDPAddr)
+	if !ok {
+		return ""
+	}
+	_, name := ifaceOf(ua.IP)
+	return name
+}
+
 // ifaceOf — интерфейс, которому принадлежит адрес.
 func ifaceOf(ip net.IP) (int, string) {
 	ifs, _ := net.Interfaces()

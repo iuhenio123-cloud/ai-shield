@@ -112,8 +112,11 @@ func (WinFW) set(on bool) error {
 	return nil
 }
 
-func (w WinFW) Block() error   { return w.set(true) }
-func (w WinFW) Unblock() error { return w.set(false) }
+func (w WinFW) Block() error { return w.set(true) }
+
+// Pin — на Windows пока без привязки к интерфейсу: когда щит открыт, правило просто выключено.
+func (w WinFW) Pin(string, string) error { return w.set(false) }
+func (w WinFW) Unblock() error           { return w.set(false) }
 func (WinFW) Remove() error {
 	_, err := netsh("delete", "rule", "name="+FWRule)
 	return err

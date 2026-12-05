@@ -29,7 +29,8 @@ type Status struct {
 	Allow       string     `json:"allow"`
 	Notify      bool       `json:"notify"`
 	Firewall    string     `json:"firewall"`
-	EventSeq    int        `json:"event_seq"` // растёт на каждое событие для уведомления
+	FwIface     string     `json:"fw_iface,omitempty"` // через какой интерфейс открыт Claude
+	EventSeq    int        `json:"event_seq"`          // растёт на каждое событие для уведомления
 	EventText   string     `json:"event_text"`
 	Leaks       *Report    `json:"leaks,omitempty"` // последний полный отчёт «Проверить утечки»
 	Version     string     `json:"version"`
@@ -46,6 +47,7 @@ type Engine struct {
 	PausePath  string
 	Now        func() time.Time
 	Watch      func(ctx context.Context, changed func()) // системные уведомления о смене сети
+	Pin        bool                                      // открытый Claude — только через проверенный интерфейс
 
 	// интервалы (в тестах — короче)
 	ClosedEvery time.Duration // закрыто: как часто пробовать открыть
@@ -111,9 +113,17 @@ func (e *Engine) closeAll() {
 	e.FW.Block()
 }
 
-func (e *Engine) openAll() {
+// openAll: pin — щит открыт после проверки: Claude закрепляется за проверенным путём (туннелем VPN).
+// Пауза — открывает всё как есть.
+func (e *Engine) openAll(pin bool) {
 	if _, err := e.Hosts.Unblock(); err != nil {
 		e.Log("ОШИБКА: не удалось записать hosts: %v", err)
+	}
+	if pin && e.Pin {
+		if if4 := routeIface(CheckIP, false); if4 != "" {
+			e.FW.Pin(if4, routeIface(CheckIP6, true))
+			return
+		}
 	}
 	e.FW.Unblock()
 }
@@ -144,7 +154,7 @@ func (e *Engine) Tick() *checkReq {
 		e.lastSig = "" // перепроверить как после смены сети
 	}
 	if e.paused {
-		e.openAll()
+		e.openAll(false)
 		var until *time.Time
 		if !e.pauseUntil.IsZero() {
 			u := e.pauseUntil
@@ -219,7 +229,7 @@ func (e *Engine) Apply(req *checkReq, r CheckResult) {
 	}
 	e.needSure = false
 	if r.OK {
-		e.openAll()
+		e.openAll(true)
 		if e.st.Mode != ModeOpen {
 			e.Log("открыто: выход через %s", r.Loc)
 		}
@@ -313,6 +323,7 @@ func (e *Engine) Status() Status {
 	s := e.st
 	s.Deny, s.Allow, s.Notify = e.cfg.Deny, e.cfg.Allow, e.cfg.Notify
 	s.Firewall = e.FW.State()
+	s.FwIface = e.FW.Pinned()
 	s.Version = Version
 	s.Leaks = e.report
 	return s

@@ -97,3 +97,19 @@ func updateURL() string {
 	}
 	return updURL
 }
+
+// pinProbe — может ли программа сходить к Claude напрямую, мимо VPN (как скрипт «IP через каждую сетевую карту»).
+func pinProbe(mode shield.Mode, fw, iface string) shield.Probe {
+	p := shield.Probe{Name: "Claude напрямую, мимо VPN"}
+	switch {
+	case fw == "pinned":
+		p.Value, p.State = "закрыто: к Claude только через "+iface, "ok"
+	case mode != shield.ModeOpen:
+		p.Value, p.State = "закрыто: нейросети сейчас закрыты целиком", "ok"
+	case fw == "unsupported" || fw == "off":
+		p.Value, p.State = "не закрыто: брандмауэр недоступен", "warn"
+	default:
+		p.Value, p.State = "не закрыто (на этой системе пока нет привязки к VPN)", "warn"
+	}
+	return p
+}

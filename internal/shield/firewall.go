@@ -3,6 +3,7 @@ package shield
 import (
 	"context"
 	"net"
+	"strings"
 	"sync"
 	"time"
 )
@@ -13,10 +14,11 @@ import (
 // Сама служба (root/SYSTEM) из блокировки исключена — иначе она не смогла бы проверять выход.
 type FirewallBackend interface {
 	Name() string
-	Setup() error   // подготовить (создать правило выключенным и т. п.)
-	Block() error   // включить запрет
-	Unblock() error // снять запрет
-	Remove() error  // убрать всё при удалении
+	Setup() error              // подготовить (создать правило выключенным и т. п.)
+	Block() error              // включить запрет
+	Pin(if4, if6 string) error // открыть Claude только через этот интерфейс (туннель VPN)
+	Unblock() error            // снять запрет
+	Remove() error             // убрать всё при удалении
 }
 
 // Firewall — обёртка: помнит состояние и умеет сама себя выключить, если исключение для службы
@@ -26,6 +28,7 @@ type Firewall struct {
 	Logf   func(string, ...any)
 	mu     sync.Mutex
 	active bool
+	pinned string // интерфейс, через который Claude открыт (пусто — не закреплён)
 	broken bool
 	ok     bool // проверено: служба через запрет проходит
 }
@@ -41,6 +44,8 @@ func (f *Firewall) State() string {
 		return "unsupported"
 	case f.active:
 		return "on"
+	case f.pinned != "":
+		return "pinned"
 	default:
 		return "ready"
 	}
@@ -59,7 +64,41 @@ func (f *Firewall) Block() {
 		f.Logf("брандмауэр: не удалось включить запрет: %v", err)
 		return
 	}
-	f.active = true
+	f.active, f.pinned = true, ""
+}
+
+// Pin — щит открыт: Claude можно только через проверенный интерфейс if4 (и if6 для IPv6).
+func (f *Firewall) Pin(if4, if6 string) {
+	if f == nil || f.B == nil {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.broken || if4 == "" {
+		return
+	}
+	if !f.active && f.pinned == if4+"|"+if6 {
+		return // уже так
+	}
+	if err := f.B.Pin(if4, if6); err != nil {
+		f.Logf("брандмауэр: не удалось закрепить Claude за %s: %v", if4, err)
+		return
+	}
+	if f.pinned != if4+"|"+if6 {
+		f.Logf("брандмауэр: Claude — только через %s", if4)
+	}
+	f.active, f.pinned = false, if4+"|"+if6
+}
+
+// Pinned — через какой интерфейс сейчас открыт Claude.
+func (f *Firewall) Pinned() string {
+	if f == nil {
+		return ""
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	i, _, _ := strings.Cut(f.pinned, "|")
+	return i
 }
 
 func (f *Firewall) Unblock() {
@@ -68,14 +107,14 @@ func (f *Firewall) Unblock() {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if !f.active {
+	if !f.active && f.pinned == "" {
 		return
 	}
 	if err := f.B.Unblock(); err != nil {
 		f.Logf("брандмауэр: не удалось снять запрет: %v", err)
 		return
 	}
-	f.active = false
+	f.active, f.pinned = false, ""
 }
 
 // Verify вызывается, когда проверка выхода не получила ответа при включённом запрете.
