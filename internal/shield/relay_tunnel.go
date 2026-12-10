@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net"
-	"strings"
 	"time"
 )
 
@@ -23,18 +22,6 @@ func StartTLSRelay(domains func() []string) (*TLSRelay, func(), error) {
 	go r.serve(v4)
 	go r.serve(v6)
 	return r, func() { r.setTunnel(0); v4.Close(); v6.Close() }, nil
-}
-
-func verifiedTunnelIndex() int {
-	name := routeIface(CheckIP, false)
-	if !strings.HasPrefix(name, "utun") {
-		return 0
-	}
-	i, err := net.InterfaceByName(name)
-	if err != nil || i.Flags&net.FlagUp == 0 {
-		return 0
-	}
-	return i.Index
 }
 
 // TunnelChecker confirms the exit country on a socket bound to the interface the relay will use.

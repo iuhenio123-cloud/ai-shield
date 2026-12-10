@@ -176,7 +176,7 @@ func (e *Engine) Tick() *checkReq {
 	}
 	e.st.PausedUntil = nil
 
-	if sig := e.Sig(); sig != e.lastSig {
+	if sig := e.Sig(); sig != e.lastSig || (e.st.Mode == ModeOpen && e.Relay.tunnelChanged()) {
 		// Сеть изменилась (VPN включили/выключили, сменился Wi-Fi): сначала закрываем,
 		// потом проверяем — ни секунды без защиты. Всё в порядке — откроем молча.
 		if e.lastSig != "" {

@@ -42,7 +42,8 @@ func TestVPNDropDuringResponse(t *testing.T) {
 		}
 	}))
 	defer origin.Close()
-	relay := &TLSRelay{domains: rig.e.Hosts.Domains, tunnel: func() int { return 7 }, dial: func(ctx context.Context, idx int, _ string) (net.Conn, error) {
+	tunnelIndex := 7
+	relay := &TLSRelay{domains: rig.e.Hosts.Domains, tunnel: func() int { return tunnelIndex }, dial: func(ctx context.Context, idx int, _ string) (net.Conn, error) {
 		if idx != 7 {
 			return nil, fmt.Errorf("unexpected tunnel %d", idx)
 		}
@@ -105,7 +106,7 @@ func TestVPNDropDuringResponse(t *testing.T) {
 	}
 	ordinary, body := stream("ordinary.test")
 	defer body.Close()
-	rig.sig = "no-vpn"
+	tunnelIndex = 0     // even when the rest of the network signature is the same
 	req := rig.e.Tick() // close streams before receiving any country-check result
 	if req == nil {
 		t.Fatal("expected network change")
@@ -124,6 +125,7 @@ func TestVPNDropDuringResponse(t *testing.T) {
 	get("chatgpt.com", false)
 	rig.e.Apply(req, CheckResult{OK: false})
 	get("api.openai.com", false)
+	tunnelIndex = 7
 	rig.sig = "vpn-returned"
 	rig.step()
 	get("chatgpt.com", true)

@@ -459,9 +459,6 @@ func refresh() {
 	systray.SetIcon(icons.For(string(s.Mode)))
 	systray.SetTooltip(tip)
 	u.status.SetTitle(title)
-	if s.Firewall == "unsupported" && detail == "" && s.Mode != shield.ModePaused {
-		detail = "Работает только через hosts (брандмауэр недоступен)"
-	}
 	if detail != "" {
 		u.detail.SetTitle(detail)
 		u.detail.Show()
@@ -575,12 +572,6 @@ func showAbout() {
 		default:
 			state = "идёт проверка"
 		}
-		switch s.Firewall {
-		case "ready", "on":
-			state += "\nВторой слой (брандмауэр для Claude): работает"
-		case "unsupported":
-			state += "\nВторой слой (брандмауэр для Claude): недоступен на этой системе, работает только hosts"
-		}
 	}
 	text := "Щит ИИ\nВерсия " + shield.Version + svc + "\n\n" +
 		"Закрывает Claude, ChatGPT, Gemini и другие нейросети, когда VPN выключен, упал или выходит из России, — " +
@@ -641,12 +632,12 @@ func showLeaks() {
 		return
 	}
 	u.mu.Lock()
-	exit := u.last.Country
+	exit, firewall := u.last.Country, u.last.Firewall
 	u.mu.Unlock()
 	mark := map[string]string{"ok": "✓", "bad": "✗", "warn": "!", "na": "·"}
 	var b strings.Builder
 	b.WriteString("Проверка утечек\n\n")
-	for _, p := range append(rep.Items, tzProbe(exit)) {
+	for _, p := range append(rep.Items, pinProbe(firewall), tzProbe(exit)) {
 		b.WriteString(mark[p.State] + "  " + p.Name + ": " + p.Value + "\n")
 	}
 	b.WriteString("\nНе проверяется: страна аккаунта, карты и телефона; репутация IP — их сервисы видят и без щита.")

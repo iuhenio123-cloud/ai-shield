@@ -120,7 +120,9 @@ func Run(ctx context.Context, testDir string) error {
 		closeRelay, err := setupRelay(e)
 		if err != nil {
 			e.Init()
-			return fmt.Errorf("не удалось открыть локальный порт щита: %w", err)
+			err = fmt.Errorf("не удалось открыть локальный порт щита: %w", err)
+			lg.Printf("ОШИБКА: %v", err)
+			return err
 		}
 		defer closeRelay()
 	}

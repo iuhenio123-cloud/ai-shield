@@ -30,7 +30,7 @@ var AnthropicNets6 = []string{"2607:6bc0::/48"}
 
 // CheckResult — что ответила проверка.
 type CheckResult struct {
-	TunnelIndex int     // интерфейс подтверждён привязанным сокетом на macOS
+	TunnelIndex int     // интерфейс подтверждён привязанным сокетом
 	Loc         string  // страна выхода; пусто — ответа не было
 	OK          bool    // можно открывать
 	Reason      string  // почему закрыто (для человека)

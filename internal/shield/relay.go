@@ -40,6 +40,17 @@ func (r *TLSRelay) setTunnel(index int) {
 	}
 }
 
+// A tunnel can be replaced without changing its address or name.
+func (r *TLSRelay) tunnelChanged() bool {
+	if r == nil {
+		return false
+	}
+	r.mu.Lock()
+	index := r.index
+	r.mu.Unlock()
+	return r.tunnel() != index
+}
+
 func (r *TLSRelay) serve(l net.Listener) {
 	slots := make(chan struct{}, 128)
 	for {
