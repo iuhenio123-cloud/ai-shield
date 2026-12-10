@@ -3,6 +3,7 @@ package shield
 import (
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -93,21 +94,25 @@ func (h *Hosts) Blocked() (bool, error) {
 }
 
 // Block дописывает блок, если его ещё нет. Возвращает true, если файл изменился.
-func (h *Hosts) Block() (bool, error) {
+func (h *Hosts) Block() (bool, error)    { return h.mapDomains("0.0.0.0", "::") }
+func (h *Hosts) Redirect() (bool, error) { return h.mapDomains("127.0.0.1", "::1") }
+func (h *Hosts) mapDomains(ip4, ip6 string) (bool, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	lines, err := h.read()
 	if err != nil && !os.IsNotExist(err) {
 		return false, err
 	}
-	if hasBlock(lines) {
-		return false, nil
-	}
+	original := lines
+	lines = StripBlock(lines, HostsBegin, HostsEnd)
 	lines = append(lines, HostsBegin)
 	for _, d := range h.Domains() {
-		lines = append(lines, "0.0.0.0 "+d, ":: "+d)
+		lines = append(lines, ip4+" "+d, ip6+" "+d)
 	}
 	lines = append(lines, HostsEnd)
+	if slices.Equal(lines, original) {
+		return false, nil
+	}
 	if err := h.write(lines); err != nil {
 		return false, err
 	}

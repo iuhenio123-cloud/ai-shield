@@ -116,6 +116,14 @@ func Run(ctx context.Context, testDir string) error {
 	if _, err := os.Stat(p.Config); err != nil {
 		shield.SaveConfig(p.Config, shield.DefaultConfig())
 	}
+	if testDir == "" {
+		closeRelay, err := setupRelay(e)
+		if err != nil {
+			e.Init()
+			return fmt.Errorf("не удалось открыть локальный порт щита: %w", err)
+		}
+		defer closeRelay()
+	}
 	e.Init() // первым делом — закрыть
 
 	l, err := shield.Listen(p)

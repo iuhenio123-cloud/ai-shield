@@ -98,18 +98,18 @@ func updateURL() string {
 	return updURL
 }
 
-// pinProbe — может ли программа сходить к Claude напрямую, мимо VPN (как скрипт «IP через каждую сетевую карту»).
-func pinProbe(mode shield.Mode, fw, iface string) shield.Probe {
-	p := shield.Probe{Name: "Claude напрямую, мимо VPN"}
-	switch {
-	case fw == "pinned":
-		p.Value, p.State = "закрыто: к Claude только через "+iface, "ok"
-	case mode != shield.ModeOpen:
-		p.Value, p.State = "закрыто: нейросети сейчас закрыты целиком", "ok"
-	case fw == "unsupported" || fw == "off":
-		p.Value, p.State = "не закрыто: брандмауэр недоступен", "warn"
+// pinProbe reports the firewall rule for Anthropic addresses.
+func pinProbe(fw string) shield.Probe {
+	p := shield.Probe{Name: "Дополнительная защита Claude"}
+	switch fw {
+	case "pinned":
+		p.Value, p.State = "Подключение только через VPN", "ok"
+	case "on":
+		p.Value, p.State = "Подключение заблокировано", "ok"
+	case "ready":
+		p.Value, p.State = "Правило выключено", "na"
 	default:
-		p.Value, p.State = "не закрыто (на этой системе пока нет привязки к VPN)", "warn"
+		p.Value, p.State = "Правило недоступно", "warn"
 	}
 	return p
 }

@@ -157,9 +157,23 @@ func traceH3(ctx context.Context, host string) (loc, ip string, err error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3500*time.Millisecond)
 	defer cancel()
+	var bound *quic.Transport
+	if idx := checkTunnel(ctx); idx != 0 {
+		listen := net.ListenConfig{Control: bindIface(idx, false)}
+		udp, err := listen.ListenPacket(ctx, "udp4", "0.0.0.0:0")
+		if err != nil {
+			return "", "", err
+		}
+		defer udp.Close()
+		bound = &quic.Transport{Conn: udp}
+		defer bound.Close()
+	}
 	tr := &http3.Transport{
 		TLSClientConfig: &tls.Config{ServerName: host},
 		Dial: func(ctx context.Context, _ string, tlsCfg *tls.Config, cfg *quic.Config) (*quic.Conn, error) {
+			if bound != nil {
+				return bound.DialEarly(ctx, &net.UDPAddr{IP: net.ParseIP(addr), Port: 443}, tlsCfg, cfg)
+			}
 			return quic.DialAddrEarly(ctx, net.JoinHostPort(addr, "443"), tlsCfg, cfg)
 		},
 	}
@@ -237,7 +251,11 @@ func routeProbes(ctx context.Context, c Config) []Probe {
 				return
 			}
 			src := srcFor(ip)
-			if src == nil || claude == nil || src.Equal(claude) {
+			if src == nil || claude == nil {
+				out[i] = Probe{Name: s.Name, Value: "не удалось определить маршрут", State: "warn"}
+				return
+			}
+			if src.Equal(claude) {
 				out[i] = Probe{Name: s.Name, Value: "тем же путём, что Claude", State: "ok"}
 				return
 			}

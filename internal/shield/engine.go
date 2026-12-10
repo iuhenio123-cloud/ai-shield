@@ -39,6 +39,7 @@ type Status struct {
 // Engine — сердце щита. Правило одно: при любом сомнении сначала закрыть, потом проверять.
 type Engine struct {
 	Hosts      *Hosts
+	Relay      *TLSRelay
 	FW         *Firewall
 	Checker    Checker
 	Sig        func() string
@@ -107,6 +108,9 @@ func (e *Engine) Init() {
 }
 
 func (e *Engine) closeAll() {
+	if e.Relay != nil {
+		e.Relay.setTunnel(0)
+	}
 	if _, err := e.Hosts.Block(); err != nil {
 		e.Log("ОШИБКА: не удалось записать hosts: %v", err)
 	}
@@ -116,8 +120,13 @@ func (e *Engine) closeAll() {
 // openAll: pin — щит открыт после проверки: Claude закрепляется за проверенным путём (туннелем VPN).
 // Пауза — открывает всё как есть.
 func (e *Engine) openAll(pin bool) {
-	if _, err := e.Hosts.Unblock(); err != nil {
-		e.Log("ОШИБКА: не удалось записать hosts: %v", err)
+	if !pin || e.Relay == nil {
+		if e.Relay != nil {
+			e.Relay.setTunnel(0)
+		}
+		if _, err := e.Hosts.Unblock(); err != nil {
+			e.Log("ОШИБКА: не удалось записать hosts: %v", err)
+		}
 	}
 	if pin && e.Pin {
 		if if4 := routeIface(CheckIP, false); if4 != "" {
@@ -184,7 +193,11 @@ func (e *Engine) Tick() *checkReq {
 
 	// hosts могли поправить руками или другой программой — возвращаем нужное состояние.
 	if e.st.Mode == ModeOpen {
-		if ch, _ := e.Hosts.Unblock(); ch {
+		if e.Relay != nil {
+			if _, err := e.Hosts.Redirect(); err != nil {
+				e.Log("ошибка перенаправления: %v", err)
+			}
+		} else if ch, _ := e.Hosts.Unblock(); ch {
 			e.Log("hosts: кто-то вернул наш блок при открытом щите — убрал")
 		}
 	} else if ch, err := e.Hosts.Block(); ch {
@@ -228,6 +241,16 @@ func (e *Engine) Apply(req *checkReq, r CheckResult) {
 		return
 	}
 	e.needSure = false
+	if r.OK && e.Relay != nil {
+		idx := e.Relay.tunnel()
+		if idx == 0 || idx != r.TunnelIndex || e.Sig() != e.lastSig {
+			r.OK, r.Reason = false, "нет проверенного туннеля VPN"
+		} else if _, err := e.Hosts.Redirect(); err != nil {
+			r.OK, r.Reason = false, "не удалось направить нейросети через щит"
+		} else {
+			e.Relay.setTunnel(idx)
+		}
+	}
 	if r.OK {
 		e.openAll(true)
 		if e.st.Mode != ModeOpen {
@@ -264,7 +287,7 @@ func (e *Engine) RunCheck(ctx context.Context, req *checkReq) CheckResult {
 	}
 	if r.Loc != "" {
 		e.FW.MarkOK()
-	} else if e.FW.Verify(ctx) { // запрет брандмауэра мешал самой проверке — повторить без него
+	} else if e.Relay == nil && e.FW.Verify(ctx) { // запрет брандмауэра мешал самой проверке — повторить без него
 		r = e.Checker.Check(ctx, cfg, req.full)
 	}
 	return r

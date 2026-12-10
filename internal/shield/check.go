@@ -30,10 +30,11 @@ var AnthropicNets6 = []string{"2607:6bc0::/48"}
 
 // CheckResult — что ответила проверка.
 type CheckResult struct {
-	Loc    string  // страна выхода; пусто — ответа не было
-	OK     bool    // можно открывать
-	Reason string  // почему закрыто (для человека)
-	Report *Report // полный отчёт «Проверить утечки» (только при full)
+	TunnelIndex int     // интерфейс подтверждён привязанным сокетом на macOS
+	Loc         string  // страна выхода; пусто — ответа не было
+	OK          bool    // можно открывать
+	Reason      string  // почему закрыто (для человека)
+	Report      *Report // полный отчёт «Проверить утечки» (только при full)
 }
 
 // Checker — как щит узнаёт страну выхода. full — заодно проверить UDP и путь до каждой нейросети.
@@ -65,21 +66,30 @@ func CheckSure(ctx context.Context, ch Checker, c Config, full bool) CheckResult
 	return r
 }
 
-func resolver(server string) *net.Resolver {
-	return &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
-		d := net.Dialer{Timeout: 2 * time.Second}
-		return d.DialContext(ctx, "udp", server)
-	}}
+type tunnelContextKey struct{}
+
+func checkTunnel(ctx context.Context) int {
+	idx, _ := ctx.Value(tunnelContextKey{}).(int)
+	return idx
 }
 
 func lookup(ctx context.Context, host string, v6 bool) string {
 	ctx, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
 	defer cancel()
-	srv, nw := "1.1.1.1:53", "ip4"
+	srv, nw, family := "1.1.1.1:53", "tcp4", "ip4"
 	if v6 {
-		srv, nw = "[2606:4700:4700::1111]:53", "ip6"
+		srv, nw, family = "[2606:4700:4700::1111]:53", "tcp6", "ip6"
 	}
-	ips, err := resolver(srv).LookupIP(ctx, nw, host)
+	var ips []net.IP
+	var err error
+	if idx := checkTunnel(ctx); idx != 0 {
+		ips, err = dnsIPs(ctx, &net.Dialer{Control: bindIface(idx, v6)}, nw, srv, host, v6)
+	} else {
+		resolver := net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "udp", srv)
+		}}
+		ips, err = resolver.LookupIP(ctx, family, host)
+	}
 	if err != nil || len(ips) == 0 {
 		return ""
 	}
@@ -116,6 +126,12 @@ func TraceVia(ctx context.Context, host, ip string, v6 bool) (string, error) {
 
 // traceAt — то же, но с ответом целиком (loc, ip, http…) и, если ifIdx>0, строго через этот интерфейс.
 func traceAt(ctx context.Context, host, ip string, v6 bool, ifIdx int) (map[string]string, error) {
+	if tunnel := checkTunnel(ctx); tunnel != 0 {
+		if ifIdx != 0 && ifIdx != tunnel {
+			return nil, fmt.Errorf("маршрут вне проверенного VPN")
+		}
+		ifIdx = tunnel
+	}
 	nw := "tcp4"
 	if v6 {
 		nw = "tcp6"

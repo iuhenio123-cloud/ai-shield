@@ -9,13 +9,16 @@ import (
 	"time"
 )
 
-type fakeCheck struct{ loc string }
+type fakeCheck struct {
+	loc         string
+	tunnelIndex int
+}
 
 func (f *fakeCheck) Check(_ context.Context, c Config, _ bool) CheckResult {
 	if !c.CountryOK(f.loc) {
 		return CheckResult{Loc: f.loc, Reason: reasonFor(f.loc)}
 	}
-	return CheckResult{Loc: f.loc, OK: true}
+	return CheckResult{Loc: f.loc, OK: true, TunnelIndex: f.tunnelIndex}
 }
 
 type rig struct {
@@ -29,7 +32,7 @@ type rig struct {
 
 func newRig(t *testing.T, loc string) *rig {
 	dir := t.TempDir()
-	r := &rig{t: t, ch: &fakeCheck{loc}, sig: "wifi", now: time.Unix(1_800_000_000, 0), hosts: filepath.Join(dir, "hosts")}
+	r := &rig{t: t, ch: &fakeCheck{loc: loc}, sig: "wifi", now: time.Unix(1_800_000_000, 0), hosts: filepath.Join(dir, "hosts")}
 	os.WriteFile(r.hosts, []byte("127.0.0.1 localhost\n"), 0o644)
 	r.e = &Engine{
 		Hosts:      &Hosts{Path: r.hosts, Domains: func() []string { return []string{"claude.ai", "chatgpt.com"} }},
